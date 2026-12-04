@@ -1,7 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router"
+import {createFileRoute} from "@tanstack/react-router";
 
-import FavoritesPage from "../../components/favorites-page"
+import FavoritesPage from "../../components/favorites-page";
 
 export const Route = createFileRoute("/(app)/favorites")({
   component: FavoritesPage,
-})
+});

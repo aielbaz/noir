@@ -1,5 +1,5 @@
-import CatalogPage from './catalog-page'
+import CatalogPage from "./catalog-page";
 
 export default function LivePage() {
-  return <CatalogPage kind="live" />
+  return <CatalogPage kind="live" />;
 }

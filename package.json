@@ -13,5 +13,8 @@
     "site:deploy": "pnpm --filter noir-website run cf:deploy",
     "demo": "pnpm --filter noir-demo dev",
     "demo:deploy": "pnpm --filter noir-demo run cf:deploy"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.2"
   }
 }

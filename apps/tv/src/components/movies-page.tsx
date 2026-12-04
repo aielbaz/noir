@@ -1,5 +1,5 @@
-import CatalogPage from './catalog-page'
+import CatalogPage from "./catalog-page";
 
 export default function MoviesPage() {
-  return <CatalogPage kind="movie" />
+  return <CatalogPage kind="movie" />;
 }

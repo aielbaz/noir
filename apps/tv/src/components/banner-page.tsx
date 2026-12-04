@@ -1,4 +1,4 @@
-import CategoryPicker from './category-picker'
+import CategoryPicker from "./category-picker";
 
 export default function BannerPage() {
   return (
@@ -8,5 +8,5 @@ export default function BannerPage() {
       setting="heroSelection"
       perKind={1}
     />
-  )
+  );
 }

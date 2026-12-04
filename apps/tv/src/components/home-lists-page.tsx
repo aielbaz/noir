@@ -1,4 +1,4 @@
-import CategoryPicker from './category-picker'
+import CategoryPicker from "./category-picker";
 
 export default function HomeListsPage() {
   return (
@@ -8,5 +8,5 @@ export default function HomeListsPage() {
       setting="homeLists"
       perKind={2}
     />
-  )
+  );
 }
