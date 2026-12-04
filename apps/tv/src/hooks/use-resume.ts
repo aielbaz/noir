@@ -19,6 +19,9 @@ export function useResume(player: RefObject<MediaPlayerInstance | null>, id: str
 
   useEffect(() => {
     if (resumeAt <= MIN_RESUME) { resumed.current = true; return }
+    // Every new player (attempt) starts at 0 and needs its own seek. Without this, a seek that landed on
+    // the old, about-to-be-replaced <video> would count and the reconnected stream would restart from 0.
+    resumed.current = false
     const startedAt = Date.now()
     const timer = window.setInterval(() => {
       const video = document.querySelector('video')
