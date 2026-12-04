@@ -4,6 +4,7 @@ import { itemsUrl, type Creds, type Item, type Kind } from './xtream'
 import { getSettings } from './settings'
 import type { SortId } from './sort'
 import { queryClient } from '../react-query/client'
+import { msSinceKeyPress } from './remote-activity'
 
 // Page-side handle to the lists worker (see workers/lists.worker.ts).
 let worker: Worker | undefined
@@ -37,9 +38,9 @@ function call<T>(message: Record<string, unknown>): Promise<T> {
 
 const keyOf = (creds: Creds, kind: Kind) => `${creds.base}|${creds.username}|${kind}`
 
-// The saved full list's slice for one category; null when no list is saved yet.
-export async function savedCategory(creds: Creds, kind: Kind, categoryId: string) {
-  const r = await call<{ items: Item[] | null }>({ op: 'category', key: keyOf(creds, kind), categoryId })
+// The saved full list's slice for one category (or its first `limit` entries); null when no list is saved yet.
+export async function savedCategory(creds: Creds, kind: Kind, categoryId: string, limit?: number) {
+  const r = await call<{ items: Item[] | null }>({ op: 'category', key: keyOf(creds, kind), categoryId, limit })
   return r.items
 }
 
@@ -74,9 +75,19 @@ export async function syncList(creds: Creds, kind: Kind, force = false) {
   }
 }
 
+// A refresh takes most of the TV's CPU and free memory for several seconds, and whatever the remote does
+// meanwhile stalls: it starts once the remote has been quiet for this long, or after MAX_WAIT_MS regardless.
+const QUIET_MS = 3000
+const MAX_WAIT_MS = 60_000
+
 export function syncListLater(creds: Creds, kind: Kind) {
   // Let what is on screen load first; this is a big background download.
-  window.setTimeout(() => { syncList(creds, kind).catch(() => lastCheck.delete(keyOf(creds, kind))) }, 4000)
+  const startedAt = Date.now()
+  const attempt = () => {
+    if (msSinceKeyPress() < QUIET_MS && Date.now() - startedAt < MAX_WAIT_MS) { window.setTimeout(attempt, 1000); return }
+    syncList(creds, kind).catch(() => lastCheck.delete(keyOf(creds, kind)))
+  }
+  window.setTimeout(attempt, 4000)
 }
 
 export async function clearLists() {

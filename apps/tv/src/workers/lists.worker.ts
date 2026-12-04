@@ -29,6 +29,7 @@ type Request = {
   sort?: SortId
   count?: number
   categoryIds?: string[]
+  limit?: number // category: only the first entries (a Home row shows a handful of a list of thousands)
 }
 
 // ---- saved copy (IndexedDB) ----
@@ -55,6 +56,21 @@ let dropTimer: ReturnType<typeof setTimeout> | undefined
 const touch = () => {
   clearTimeout(dropTimer)
   dropTimer = setTimeout(() => memory.clear(), KEEP_MS)
+}
+
+// When a saved list was fetched, kept under its own small key: asking "is it fresh?" must not read the whole
+// list (tens of thousands of entries, a good part of the TV's free memory) back out of IndexedDB.
+const metaKey = (key: string) => key + '#meta'
+
+async function savedAt(key: string) {
+  const loaded = memory.get(key)
+  if (loaded) return loaded.updatedAt
+  const meta = await store<{ updatedAt: number } | undefined>('readonly', s => s.get(metaKey(key))).catch(() => undefined)
+  if (meta) return meta.updatedAt
+  // Saved before this key existed: read the list once and write it.
+  const entry = await have(key)
+  if (entry) store('readwrite', s => s.put({ updatedAt: entry.updatedAt }, metaKey(key))).catch(() => undefined)
+  return entry?.updatedAt
 }
 
 async function have(key: string) {
@@ -88,20 +104,28 @@ async function download(url: string) {
 }
 
 const inflight = new Map<string, Promise<Entry>>()
+// Background refreshes go one after another: parsing and saving two lists at once (13 MB and 22 MB) takes
+// most of the TV's CPU and memory at the same moment, and the page lags for as long as it lasts.
+let queue: Promise<unknown> = Promise.resolve()
 
-// Makes sure a copy exists and is newer than maxAge; downloads only when it isn't.
-async function sync(key: string, url: string, maxAge: number, force: boolean) {
-  const current = await have(key)
-  if (current && !force && Date.now() - current.updatedAt < maxAge) return { updatedAt: current.updatedAt, refreshed: false }
+// Makes sure a copy exists and is newer than maxAge; downloads only when it isn't. A `background` refresh waits
+// its turn behind the other refreshes; one a search is waiting for starts at once.
+async function sync(key: string, url: string, maxAge: number, force: boolean, background = false) {
+  const at = await savedAt(key)
+  if (at !== undefined && !force && Date.now() - at < maxAge) return { updatedAt: at, refreshed: false }
   let job = inflight.get(key)
   if (!job) {
-    job = download(url).then(async items => {
+    const start = background ? queue.then(() => download(url)) : download(url)
+    job = start.then(async items => {
       const entry: Entry = { updatedAt: Date.now(), items: slim(key, items), v: LIST_VERSION }
-      memory.set(key, entry)
+      // Only a list somebody is already reading stays in memory; otherwise it waits in IndexedDB until asked for.
+      if (memory.has(key)) memory.set(key, entry)
       await store('readwrite', s => s.put(entry, key)).catch(() => undefined)
+      await store('readwrite', s => s.put({ updatedAt: entry.updatedAt }, metaKey(key))).catch(() => undefined)
       return entry
     }).finally(() => inflight.delete(key))
     inflight.set(key, job)
+    if (background) queue = job.catch(() => undefined)
   }
   const entry = await job
   return { updatedAt: entry.updatedAt, refreshed: true }
@@ -110,7 +134,7 @@ async function sync(key: string, url: string, maxAge: number, force: boolean) {
 const reply = (message: unknown) => (self as unknown as Worker).postMessage(message)
 
 self.onmessage = async (event: MessageEvent<Request>) => {
-  const { id, op, key, url, categoryId, maxAge, force, term, sort, count, categoryIds } = event.data
+  const { id, op, key, url, categoryId, maxAge, force, term, sort, count, categoryIds, limit } = event.data
   try {
     touch()
     if (op === 'clear') {
@@ -118,7 +142,7 @@ self.onmessage = async (event: MessageEvent<Request>) => {
       await store('readwrite', s => s.clear()).catch(() => undefined)
       reply({ id })
     } else if (op === 'sync') {
-      reply({ id, ...(await sync(key, url!, maxAge ?? 0, !!force)) })
+      reply({ id, ...(await sync(key, url!, maxAge ?? 0, !!force, true)) })
     } else if (op === 'newest') {
       const entry = await have(key)
       const picked = entry ? pickNewest(entry.items, kindOf(key) as Kind, count ?? 8, categoryIds) : null
@@ -126,7 +150,16 @@ self.onmessage = async (event: MessageEvent<Request>) => {
     } else if (op === 'category') {
       // Only what is already on hand: no download, so the page can fall back to the small per-category request.
       const entry = await have(key)
-      reply({ id, items: entry ? entry.items.filter(i => String(i.category_id) === categoryId) : null })
+      let items: Item[] | null = null
+      if (entry) {
+        items = []
+        for (const item of entry.items) {
+          if (String(item.category_id) !== categoryId) continue
+          items.push(item)
+          if (limit && items.length >= limit) break
+        }
+      }
+      reply({ id, items })
     } else {
       await sync(key, url!, Infinity, false)
       const list = (await have(key))?.items ?? []

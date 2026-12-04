@@ -1,6 +1,6 @@
 import { startTransition, useEffect, useMemo, useState } from 'react'
 import { useIsRestoring } from '@tanstack/react-query'
-import { useCategories, useCategoryItems } from '../hooks/use-catalog'
+import { useCategories, useCategoryHead } from '../hooks/use-catalog'
 import { useHomeLists } from '../hooks/use-home-lists'
 import { decodedBackdrops, heroId, useHomeHero, type HeroItem } from '../hooks/use-hero'
 import { useInView } from '../hooks/use-in-view'
@@ -104,7 +104,7 @@ function Shelf({ kind, label, category, onSelect }: {
     return { saved: row, due: !row || (minutes !== 0 && Date.now() - row.t > minutes * 60_000) }
   }) // read once, when the row appears; the initializer is where React lets a component read the clock
 
-  const { data } = useCategoryItems(kind, near && due ? category.category_id : null)
+  const { data } = useCategoryHead(kind, near && due ? category.category_id : null, ROW_SIZE)
   useEffect(() => {
     if (data?.length) writeRow(rowKey, data.slice(0, ROW_SIZE))
   }, [data, rowKey])

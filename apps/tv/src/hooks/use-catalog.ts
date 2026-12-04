@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getCategories, getItems, type Kind } from '../utils/xtream'
 import { savedCategory, syncListLater } from '../utils/lists-client'
 import { useApp } from '../context/app-provider'
@@ -53,4 +53,31 @@ export function usePaged<T>(items: T[], resetKey: string, pageSize = 60, initial
     hasMore: count < items.length,
     loadMore,
   }
+}
+
+// The first few titles of a category, for a Home row. A saved list hands over just those entries instead of
+// the whole category (thousands of entries copied to the page for a row that shows twenty). Kept under its
+// own key so the truncated list never lands where the catalog page reads the whole category; when there is
+// no saved list yet it shares the full request with the banner (see newestOf in use-hero).
+export function useCategoryHead(kind: Kind, categoryId: string | null | undefined, limit: number) {
+  const { creds } = useApp()
+  const queryClient = useQueryClient()
+  return useQuery({
+    queryKey: ['items', kind, categoryId, 'head', limit],
+    queryFn: async () => {
+      const saved = categoryId != null ? await savedCategory(creds!, kind, categoryId, limit).catch(() => null) : null
+      if (saved) { syncListLater(creds!, kind); return saved }
+      const items = await queryClient.fetchQuery({
+        queryKey: ['items', kind, categoryId],
+        queryFn: ({ signal }) => getItems(creds!, kind, categoryId ?? null, { signal }),
+        staleTime: 5 * 60_000,
+        structuralSharing: false,
+      })
+      syncListLater(creds!, kind)
+      return items.slice(0, limit)
+    },
+    enabled: !!creds && categoryId != null,
+    structuralSharing: false,
+    gcTime: 1000 * 60 * 45,
+  })
 }
