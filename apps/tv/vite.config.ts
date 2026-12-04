@@ -1,4 +1,5 @@
-import { defineConfig, type Plugin } from 'vite'
+import { build, defineConfig, type Plugin } from 'vite'
+import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { Readable } from 'node:stream'
 import {TanStackRouterVite} from '@tanstack/router-vite-plugin'
@@ -93,6 +94,40 @@ function classicScripts(): Plugin {
   }
 }
 
+
+// vidstack is a third of the app and only the player needs it, but the packaged app is one classic script
+// (see below) so the usual code splitting is out. Instead it is built into its own script, vidstack.js,
+// which the player route loads when it opens; the app bundle talks to it through a stand-in module. React
+// is the app's own, handed over on `window` (see utils/load-vidstack.ts).
+function vidstackScript(): Plugin {
+  const entry = fileURLToPath(new URL('./src/vendor/vidstack-entry.ts', import.meta.url))
+  const shim = fileURLToPath(new URL('./src/vendor/vidstack-shim.ts', import.meta.url))
+  return {
+    name: 'vidstack-script',
+    apply: 'build',
+    enforce: 'pre',
+    resolveId(source) {
+      if (source === '@vidstack/react') return shim
+    },
+    async closeBundle() {
+      await build({
+        configFile: false,
+        logLevel: 'warn',
+        build: {
+          target: 'chrome79',
+          emptyOutDir: false,
+          copyPublicDir: false,
+          lib: { entry, formats: ['iife'], name: 'NoirVidstack', fileName: () => 'vidstack.js' },
+          rolldownOptions: {
+            external: ['react', 'react-dom', 'react/jsx-runtime'],
+            output: { globals: { react: 'React', 'react-dom': 'ReactDOM', 'react/jsx-runtime': 'ReactJSXRuntime' } },
+          },
+        },
+      })
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   // Relative asset URLs so the packaged webOS app loads from index.html.
@@ -115,5 +150,6 @@ export default defineConfig({
     devStreamingProxy(),
     classicScripts(),
     hlsFile(),
+    vidstackScript(),
   ]
 })
