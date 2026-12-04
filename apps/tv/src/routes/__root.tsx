@@ -10,6 +10,7 @@ import {useEffect, useState} from "react";
 import {hasSavedLogin} from "../utils/saved-login";
 import ExitDialog from "../components/exit-dialog";
 import {handleBack} from "../utils/back-handler";
+import {KEY, codeOf} from "../utils/keys";
 
 function exitApp() {
   // webOS exposes PalmSystem to apps; window.close() alone does nothing there.
@@ -48,7 +49,7 @@ function RootLayout() {
   // when there is nowhere left to go.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.keyCode !== 461 && e.key !== "GoBack") return;
+      if (codeOf(e) !== KEY.back && e.key !== "GoBack") return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (confirmExit) return setConfirmExit(false); // Back on the dialog means "stay"

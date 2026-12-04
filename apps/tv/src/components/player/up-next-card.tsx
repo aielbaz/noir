@@ -4,7 +4,7 @@ import {useBackHandler} from "../../hooks/use-back-handler";
 import {cn} from "../../utils/cn";
 import {PlayIcon} from "../icons";
 import Ratio, {WIDE} from "../ratio";
-import {KEY} from "./keys";
+import {KEY, codeOf} from "../../utils/keys";
 
 const UP_NEXT_SECONDS = 60; // the card shows in the last minute
 
@@ -42,7 +42,7 @@ export default function UpNextCard({
     if (!showing) return;
     // Capture phase, so OK plays the next episode before anything else treats it as play/pause.
     const onKey = (e: KeyboardEvent) => {
-      if (e.keyCode !== KEY.enter) return;
+      if (codeOf(e) !== KEY.enter) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       onPlay();

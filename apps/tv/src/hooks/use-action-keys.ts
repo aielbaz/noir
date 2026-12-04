@@ -1,7 +1,7 @@
 import {useRef, type KeyboardEvent, type MouseEvent} from "react";
+import {KEY, codeOf} from "../utils/keys";
 
 const LONG_PRESS_MS = 600;
-const KEY_YELLOW = 405;
 
 // Remote-friendly "press" vs "hold" on one element:
 //   tap OK  -> onPress        hold OK / yellow button -> onLongPress
@@ -16,7 +16,7 @@ export function useActionKeys(onPress: () => void, onLongPress?: () => void) {
 
   return {
     onKeyDown(e: KeyboardEvent) {
-      if (e.keyCode === KEY_YELLOW && onLongPress) {
+      if (codeOf(e) === KEY.yellow && onLongPress) {
         e.preventDefault();
         onLongPress();
       } else if (e.key === "Enter") {

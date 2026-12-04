@@ -17,6 +17,7 @@ import InfiniteGrid from "./infinite-grid";
 import {FocusButton, FocusInput, FocusScope, sendFocus} from "./focusable";
 import ActionButton from "./button";
 import {RetryIcon, SortIcon} from "./icons";
+import {KEY, codeOf} from "../utils/keys";
 
 const TITLES: Record<Kind, string> = {
   live: "Live TV",
@@ -183,11 +184,11 @@ export default function CatalogPage({kind}: {kind: Kind}) {
       // The ends of the category list are ends: Up on the first or Down on the last category stays put
       // (the spatial search would otherwise jump to the nearest control in the grid).
       if (
-        (e.keyCode === 38 || e.keyCode === 40) &&
+        (codeOf(e) === KEY.up || codeOf(e) === KEY.down) &&
         navRef.current?.contains(el)
       ) {
         const buttons = navRef.current.querySelectorAll("button");
-        if (el === buttons[e.keyCode === 38 ? 0 : buttons.length - 1]) {
+        if (el === buttons[codeOf(e) === KEY.up ? 0 : buttons.length - 1]) {
           e.preventDefault();
           e.stopImmediatePropagation();
           return;
@@ -202,11 +203,11 @@ export default function CatalogPage({kind}: {kind: Kind}) {
           ? last.key
           : undefined;
       const target = resume ?? firstKey ?? (failed ? RETRY_KEY : undefined);
-      if (e.keyCode === 39 && target && navRef.current?.contains(el)) {
+      if (codeOf(e) === KEY.right && target && navRef.current?.contains(el)) {
         e.preventDefault();
         e.stopPropagation();
         sendFocus(target);
-      } else if (e.keyCode === 39 && el.closest("[data-grid]")) {
+      } else if (codeOf(e) === KEY.right && el.closest("[data-grid]")) {
         // Right at the end of a row continues at the start of the next one.
         const grid = el.closest("[data-grid]")!;
         const cells = Array.from(grid.children);
@@ -226,7 +227,7 @@ export default function CatalogPage({kind}: {kind: Kind}) {
           e.stopPropagation();
           sendFocus(cardFocusKey(kind, following));
         }
-      } else if (e.keyCode === 38 && el.closest("[data-grid]")) {
+      } else if (codeOf(e) === KEY.up && el.closest("[data-grid]")) {
         // Up from the top row goes to the sort button. Left to the spatial search, a scrolled
         // category list puts some category nearer than the header and focus lands there.
         const grid = el.closest<HTMLElement>("[data-grid]")!;
@@ -242,14 +243,18 @@ export default function CatalogPage({kind}: {kind: Kind}) {
           sendFocus(SORT_KEY);
         }
       } else if (
-        e.keyCode === 37 &&
+        codeOf(e) === KEY.left &&
         homeKey &&
         el.textContent?.trim() === "Retry"
       ) {
         e.preventDefault();
         e.stopPropagation();
         sendFocus(homeKey);
-      } else if (e.keyCode === 37 && homeKey && el.closest("[data-grid]")) {
+      } else if (
+        codeOf(e) === KEY.left &&
+        homeKey &&
+        el.closest("[data-grid]")
+      ) {
         const first = document.querySelector<HTMLElement>("[data-grid] > *");
         if (
           first &&

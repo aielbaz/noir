@@ -12,6 +12,7 @@ import {
   SettingsIcon,
   ShowsIcon,
 } from "./icons";
+import {KEY, codeOf} from "../utils/keys";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -72,7 +73,7 @@ export default function Navbar() {
   // page's layout box, so the library's own geometry can't find "to the right".
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.keyCode !== 39 || !pushed.current) return;
+      if (codeOf(e) !== KEY.right || !pushed.current) return;
       e.preventDefault();
       e.stopPropagation();
       sendFocus("content");

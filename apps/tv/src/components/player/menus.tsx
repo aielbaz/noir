@@ -2,7 +2,7 @@ import {useEffect, useState, useSyncExternalStore} from "react";
 import {useAudioOptions, useCaptionOptions} from "@vidstack/react";
 import {cn} from "../../utils/cn";
 import {SPEEDS} from "../../utils/settings";
-import {KEY} from "./keys";
+import {KEY, codeOf} from "../../utils/keys";
 
 const MENU =
   "absolute bottom-56 right-16 z-20 rounded-xl bg-[#111418]/95 p-3 shadow-[0_24px_60px_rgba(0,0,0,0.6)]";
@@ -22,12 +22,12 @@ function useMenuKeys(
       e.stopPropagation();
       const prev = vertical ? KEY.up : KEY.left;
       const next = vertical ? KEY.down : KEY.right;
-      if (e.keyCode === prev) setIndex(i => Math.max(0, i - 1));
-      else if (e.keyCode === next) setIndex(i => Math.min(count - 1, i + 1));
-      else if (e.keyCode === KEY.enter && count) {
+      if (codeOf(e) === prev) setIndex(i => Math.max(0, i - 1));
+      else if (codeOf(e) === next) setIndex(i => Math.min(count - 1, i + 1));
+      else if (codeOf(e) === KEY.enter && count) {
         onPick(index);
         onClose();
-      } else if (e.keyCode !== KEY.enter) onClose();
+      } else if (codeOf(e) !== KEY.enter) onClose();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);

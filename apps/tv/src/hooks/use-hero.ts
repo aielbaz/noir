@@ -219,13 +219,11 @@ export function useNewestHero(selection: string[] | undefined) {
       // failing). Until its own arrive, a movie is shown with what its list entry has: the poster in
       // place of the backdrop, and no plot. It stays that way when its details have no backdrop (the
       // newest films often don't yet), so the banner never swaps one title for another while it is built.
-      const slides: HeroItem[] = movies
-        .slice(0, movieTarget)
-        .map(m => ({
-          ...unnumbered(m),
-          backdrop_path: m.stream_icon ? [m.stream_icon] : undefined,
-          heroKind: "movie",
-        }));
+      const slides: HeroItem[] = movies.slice(0, movieTarget).map(m => ({
+        ...unnumbered(m),
+        backdrop_path: m.stream_icon ? [m.stream_icon] : undefined,
+        heroKind: "movie",
+      }));
       const draftKey = draftKeyOf(creds!, wanted!);
       setDraft(draftKey, mix(slides));
       let failed = 0;

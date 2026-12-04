@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import {KEY, codeOf, isArrow} from "../utils/keys";
 
 type Props = {
   className: string;
@@ -165,7 +166,7 @@ export default function InfiniteGrid({
       busy = false;
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.keyCode < 37 || e.keyCode > 40) return;
+      if (!isArrow(codeOf(e))) return;
       const now = Date.now();
       const held = e.repeat || now - lastKey < 160;
       lastKey = now;
@@ -189,7 +190,7 @@ export default function InfiniteGrid({
       const index = start + Array.from(el.children).indexOf(cell);
       const row = Math.floor(index / cols);
       // Holding Up stops at the top row; leaving the grid takes a fresh press.
-      if (held && e.keyCode === 38 && row === 0) {
+      if (held && codeOf(e) === KEY.up && row === 0) {
         e.preventDefault();
         e.stopImmediatePropagation();
         return;
@@ -199,7 +200,7 @@ export default function InfiniteGrid({
       // Move by index: the same cell one row up/down, or the neighbour left/right. Edges
       // (leaving the grid, wrapping to the next row) are left to the page's own handlers.
       let target = -1;
-      const vertical = e.keyCode === 40 || e.keyCode === 38;
+      const vertical = codeOf(e) === KEY.down || codeOf(e) === KEY.up;
       if (vertical && held) {
         // Holding a vertical key: one row per move, and a new move only once the last one has
         // been drawn. Repeats that arrive in between are dropped, so nothing queues up and it
@@ -210,7 +211,7 @@ export default function InfiniteGrid({
           return;
         }
       }
-      if (e.keyCode === 40) {
+      if (codeOf(e) === KEY.down) {
         const lastRow = Math.floor((loaded() - 1) / cols);
         const rows = Math.min(1, lastRow - row);
         target =
@@ -219,9 +220,9 @@ export default function InfiniteGrid({
             : index + rows * cols < loaded()
               ? index + rows * cols
               : loaded() - 1;
-      } else if (e.keyCode === 38) {
+      } else if (codeOf(e) === KEY.up) {
         if (row > 0) target = index - cols;
-      } else if (e.keyCode === 37) {
+      } else if (codeOf(e) === KEY.left) {
         if (index % cols !== 0) target = index - 1;
       } else if (index % cols !== cols - 1 && index + 1 < loaded()) {
         target = index + 1;
@@ -242,7 +243,7 @@ export default function InfiniteGrid({
       sendFocus(keyOf(target));
       if (vertical && held) {
         // Mount the rows around the new position before the next paint, so the screen never shows a gap.
-        ahead.current = {dir: e.keyCode === 40 ? 1 : -1, rows: 3};
+        ahead.current = {dir: codeOf(e) === KEY.down ? 1 : -1, rows: 3};
         focusRow.current = {
           key: currentView().key,
           row: Math.floor(target / cols),
