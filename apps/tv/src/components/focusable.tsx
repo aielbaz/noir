@@ -1,5 +1,7 @@
 import {
   useEffect,
+  useRef,
+  useState,
   type ButtonHTMLAttributes,
   type KeyboardEvent,
   type InputHTMLAttributes,
@@ -123,18 +125,32 @@ export function FocusInput({
   ...props
 }: InputHTMLAttributes<HTMLInputElement> & {focusKey?: string}) {
   const {focusKey, ...rest} = props;
-  // OK on a text field must focus it and click it so webOS opens the keyboard.
+  // Reaching the field with the arrows only highlights it: a field being focused opens the on-screen
+  // keyboard, which would pop up on the way past. It is read-only until the user clicks it or presses OK.
+  const [editing, setEditing] = useState(false);
+  const opening = useRef(false);
   const {ref} = useFocusable({
     focusKey,
-    onEnterPress: () => {
-      ref.current?.focus();
-      clickOnEnter(ref.current)();
-    },
+    onEnterPress: () => open(),
   });
+  // Focus has to move off and back on once the field is editable: that is what raises the keyboard.
+  const open = () => {
+    const el = ref.current;
+    if (!el || editing || opening.current) return;
+    opening.current = true;
+    el.readOnly = false;
+    setEditing(true);
+    el.blur();
+    el.focus();
+    el.click();
+    opening.current = false;
+  };
   // Enter while typing means "done": close the keyboard but keep the spatial focus here.
   // Stopped so spatial navigation doesn't treat it as another press and reopen the field.
   const done = (e: KeyboardEvent<HTMLInputElement>) => {
     rest.onKeyDown?.(e);
+    // Only while editing: on a highlighted field, OK must reach the navigation and open it.
+    if (e.currentTarget.readOnly) return;
     if (e.key !== "Enter" || document.activeElement !== e.currentTarget) return;
     e.preventDefault();
     e.stopPropagation();
@@ -143,7 +159,12 @@ export function FocusInput({
   return (
     <input
       ref={ref}
+      readOnly={!editing}
       onFocus={reveal}
+      onClick={open}
+      onBlur={() => {
+        if (!opening.current) setEditing(false);
+      }}
       className={cn("tv-focus", className)}
       {...rest}
       onKeyDown={done}
@@ -238,6 +259,11 @@ export function FocusScope({
   );
 }
 
+const isTyping = () =>
+  (document.activeElement instanceof HTMLInputElement ||
+    document.activeElement instanceof HTMLTextAreaElement) &&
+  !document.activeElement.readOnly;
+
 // The Magic Remote's pointer highlights what it hovers, the same way the arrow keys do. Only a real
 // movement counts: the browser re-sends mouse events after a scroll with the pointer unchanged.
 export function hoverToFocus() {
@@ -249,6 +275,9 @@ export function hoverToFocus() {
       if (e.clientX === lastX && e.clientY === lastY) return;
       lastX = e.clientX;
       lastY = e.clientY;
+      // Typing: the pointer is on its way to the on-screen keyboard, over whatever lies between. Moving
+      // focus off the field would close the keyboard. Done typing (Enter, Back, a click elsewhere) blurs it.
+      if (isTyping()) return;
       const el =
         e.target instanceof Element
           ? e.target.closest<HTMLElement>("[data-fk]")
