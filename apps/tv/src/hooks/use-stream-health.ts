@@ -1,6 +1,9 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 
 export const MAX_RECONNECTS = 3;
+// Wait before each reconnect: the first is immediate (most drops are a blip), later ones give the
+// provider time to recover.
+const RECONNECT_DELAYS_MS = [0, 2000, 5000];
 const START_TIMEOUT_MS = 6000;
 
 // True once the stream has delivered anything (HLS can buffer before the TV marks it ready).
@@ -47,7 +50,9 @@ export function useStreamHealth({
         setRetries(reconnects.current);
         before.current();
         setReconnecting(true);
-        window.setTimeout(reload, 500);
+        const delay = RECONNECT_DELAYS_MS[reconnects.current - 1];
+        if (delay === 0) reload();
+        else window.setTimeout(reload, delay);
         return;
       }
       setReconnecting(false);
@@ -70,6 +75,12 @@ export function useStreamHealth({
   const playable = useCallback(() => {
     if (!hasData()) return;
     setError(null);
+  }, []);
+
+  // The clock is moving again after a reconnect. Not when the new player first can play: that is
+  // still at the start of a film, with the jump back to where it was to come.
+  const recovered = useCallback(() => {
+    if (!reconnects.current) return;
     setReconnecting(false);
     reconnects.current = 0;
     setRetries(0);
@@ -90,6 +101,7 @@ export function useStreamHealth({
     retries,
     fail,
     playable,
+    recovered,
     retry,
     maxRetries: MAX_RECONNECTS,
   };

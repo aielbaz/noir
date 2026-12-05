@@ -175,6 +175,7 @@ function PlayerView({search}: {search: PlayerSearch}) {
           // Until the saved position is applied the clock is still near 0; saving that would
           // overwrite where the user actually was.
           if (!resume.settled()) return;
+          health.recovered();
           resume.reached(currentTime);
           progress.record(currentTime, player.current?.duration ?? 0);
         }}

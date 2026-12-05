@@ -2,6 +2,9 @@ import {useEffect, useEffectEvent, useState} from "react";
 import {cn} from "../../utils/cn";
 import {MAX_RECONNECTS} from "../../hooks/use-stream-health";
 
+// How long a reconnect has to take before it explains itself.
+const NOTICE_AFTER_MS = 5000;
+
 // A frozen picture that nothing reports: after this long without the clock moving
 // and without anything new arriving the stream is treated as dropped and reconnected.
 const STALL_MS = 25_000;
@@ -65,17 +68,35 @@ export default function Spinner({
         "pointer-events-none absolute inset-0 flex flex-col items-center justify-center transition-opacity duration-300",
         show ? "opacity-100" : "opacity-0",
       )}>
-      <div className="size-16 animate-spin rounded-full border-4 border-white/15 border-t-white/90" />
-      {reconnecting && (
-        <>
-          <p className="mt-6 text-2xl font-medium text-white">
-            Connection lost — reconnecting…
-          </p>
-          <p className="mt-2 text-lg text-white/60">
-            Attempt {retry} of {MAX_RECONNECTS}
-          </p>
-        </>
-      )}
+      {/* The text hangs below the circle, so it never pulls the circle off the centre. */}
+      <div className="relative size-16">
+        <div className="size-full animate-spin rounded-full border-4 border-white/15 border-t-white/90" />
+        {reconnecting && <ReconnectNotice retry={retry} />}
+      </div>
+    </div>
+  );
+}
+
+// A blip is over in a few seconds and reads as a short buffer, so the first retry stays silent unless it drags on.
+// From the second attempt the stream is really failing, and the screen says so at once.
+function ReconnectNotice({retry}: {retry: number}) {
+  const [late, setLate] = useState(retry > 1);
+  useEffect(() => {
+    const t = window.setTimeout(() => setLate(true), NOTICE_AFTER_MS);
+    return () => window.clearTimeout(t);
+  }, []);
+  return (
+    <div
+      className={cn(
+        "absolute left-1/2 top-full flex w-max -translate-x-1/2 flex-col items-center transition-opacity duration-300",
+        late ? "opacity-100" : "opacity-0",
+      )}>
+      <p className="mt-6 text-2xl font-medium text-white">
+        Connection lost — reconnecting…
+      </p>
+      <p className="mt-2 text-lg text-white/60">
+        Attempt {retry} of {MAX_RECONNECTS}
+      </p>
     </div>
   );
 }
