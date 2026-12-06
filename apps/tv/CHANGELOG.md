@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.0.3](https://github.com/aielbaz/noir/compare/v1.0.2...v1.0.3) (2026-12-06)
+
+
+### Features
+
+* **player:** calmer, quicker reconnects ([bf22ebc](https://github.com/aielbaz/noir/commit/bf22ebcb47680225852412145433147b7e9ed777))
+
+
+### Bug Fixes
+
+* **player:** resume from where the stream dropped after a reconnect ([c7683ad](https://github.com/aielbaz/noir/commit/c7683adefa3edde0e8e6cd7f358f44bc04e558ac))
+* **search:** open the keyboard on click or OK, and keep it open while the pointer travels to it ([fc9855a](https://github.com/aielbaz/noir/commit/fc9855aa6aa47bf90ec1a8bf9eb57c143cf57a18))
+
+
+### Performance Improvements
+
+* **home:** lighter startup and list refresh on low-memory TVs ([c1f6dc8](https://github.com/aielbaz/noir/commit/c1f6dc895100a647b5ad2c35d96e8e9a671b6b23))
+* **player:** load the player library only when something is played ([3f77a2d](https://github.com/aielbaz/noir/commit/3f77a2d497287085067e11d6ef69745a1b3983db))
+
+
+### Miscellaneous Chores
+
+* release 1.0.3 ([22b1a11](https://github.com/aielbaz/noir/commit/22b1a11438035d400161683dab5002d012f1d459))
+
 ## [1.0.2](https://github.com/aielbaz/noir/compare/v1.0.1...v1.0.2) (2026-11-11)
 
 
