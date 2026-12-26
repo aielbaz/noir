@@ -64,7 +64,7 @@ export default function TitleRow({
   return (
     <div
       className={cn(
-        "mb-6 flex items-center gap-4 transition-opacity duration-150",
+        "rise mb-6 flex items-center gap-4 transition-opacity duration-150",
         dimmed && "opacity-30",
       )}>
       {live && <LiveBadge behind={live.behind} paused={live.paused} />}

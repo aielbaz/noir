@@ -11,6 +11,7 @@ import type {usePlayerPanel} from "./use-player-panel";
 import type {useSeek} from "./use-seek";
 import type {useLiveDelay} from "./use-live-delay";
 import {KEY, codeOf} from "../utils/keys";
+import {press as dip} from "../utils/motion";
 
 export const SEEK_STEP = 10;
 const BIG_SEEK_STEP = 30;
@@ -113,6 +114,8 @@ function vodKeys(a: Args, p: MediaPlayerInstance): Keymap {
 
   // OK on a focused control button.
   const press = (button: number) => {
+    const el = document.querySelector<HTMLElement>("[data-player-focused]");
+    if (el) dip(el);
     if (button === BACK_BUTTON) seek.by(-SEEK_STEP);
     else if (button === PLAY_BUTTON) a.togglePlay();
     else if (button === FORWARD_BUTTON) seek.by(SEEK_STEP);

@@ -29,6 +29,7 @@ import LiveGuide from "../components/player/live-guide";
 import SeekOverlay from "../components/player/seek-overlay";
 import {SpeedMenu, TrackMenu} from "../components/player/menus";
 import Spinner from "../components/player/spinner";
+import PlayFlash from "../components/player/play-flash";
 import {onProviderChange, sourceFor} from "../components/player/stream";
 import TitleRow from "../components/player/title-row";
 import UpNextCard from "../components/player/up-next-card";
@@ -206,7 +207,12 @@ function PlayerView({search}: {search: PlayerSearch}) {
           )}>
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[26rem] bg-gradient-to-t from-black/90 via-black/60 to-transparent" />
 
-          <div className="absolute inset-x-0 bottom-0 px-16 pb-12">
+          {/* Comes up a little as it fades in, and settles back as it goes. */}
+          <div
+            className={cn(
+              "absolute inset-x-0 bottom-0 px-16 pb-12 transition-transform duration-300 ease-out",
+              !visible && "translate-y-4",
+            )}>
             {streamSize && (
               <span className="mb-3 inline-block rounded-md bg-white px-3 py-0.5 text-sm font-semibold text-black">
                 {formatSize(streamSize)}
@@ -252,6 +258,8 @@ function PlayerView({search}: {search: PlayerSearch}) {
             )}
           </div>
         </div>
+
+        {!health.error && <PlayFlash paused={paused} />}
 
         <SeekOverlay
           scrub={seek.scrub}

@@ -16,6 +16,7 @@ export default function RoundButton({
   return (
     <button
       aria-label={label}
+      data-player-focused={focused || undefined}
       onClick={onClick}
       className={cn(
         "flex items-center justify-center rounded-full transition duration-150 active:scale-95",

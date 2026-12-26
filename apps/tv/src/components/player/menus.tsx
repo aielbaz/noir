@@ -3,9 +3,10 @@ import {useAudioOptions, useCaptionOptions} from "@vidstack/react";
 import {cn} from "../../utils/cn";
 import {SPEEDS} from "../../utils/settings";
 import {KEY, codeOf} from "../../utils/keys";
+import {showToast} from "../../utils/toast";
 
 const MENU =
-  "absolute bottom-56 right-16 z-20 rounded-xl bg-[#111418]/95 p-3 shadow-[0_24px_60px_rgba(0,0,0,0.6)]";
+  "rise absolute bottom-56 right-16 z-20 rounded-xl bg-[#111418]/95 p-3 shadow-[0_24px_60px_rgba(0,0,0,0.6)]";
 
 // Keys while a menu is open: arrows move, OK picks, anything else closes.
 function useMenuKeys(
@@ -48,7 +49,10 @@ export function SpeedMenu({
     SPEEDS.length,
     Math.max(0, SPEEDS.indexOf(rate)),
     false,
-    i => onRate(SPEEDS[i]),
+    i => {
+      onRate(SPEEDS[i]);
+      showToast(`Speed ${SPEEDS[i]}×`);
+    },
     onClose,
   );
   return (
@@ -191,7 +195,10 @@ export function TrackMenu({onClose}: {onClose: () => void}) {
       rows.findIndex(r => r.option.selected),
     ),
     true,
-    i => rows[i].option.select(),
+    i => {
+      rows[i].option.select();
+      showToast(`${rows[i].section}: ${rows[i].option.label}`);
+    },
     onClose,
   );
 
