@@ -1,4 +1,5 @@
 import {createListStore} from "./list-store";
+import {showToast} from "./toast";
 import type {Item, Kind} from "./xtream";
 
 export type Favorite = {key: string; kind: Kind; item: Item};
@@ -22,8 +23,10 @@ const slim = (item: Item): Item => ({
 export function toggleFavorite(kind: Kind, item: Item) {
   const key = favoriteKey(kind, item);
   const list = store.get();
+  const listed = list.some(f => f.key === key);
+  showToast(listed ? "Removed from My list" : "Added to My list");
   store.set(
-    list.some(f => f.key === key)
+    listed
       ? list.filter(f => f.key !== key)
       : [{key, kind, item: slim(item)}, ...list],
   );

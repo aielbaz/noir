@@ -1,3 +1,5 @@
+import {startMarquee, stopMarquee} from "../utils/motion";
+import {showToast} from "../utils/toast";
 import {useApp} from "../context/app-provider";
 import {useQuery} from "@tanstack/react-query";
 import {
@@ -26,16 +28,21 @@ export default function ContinueRow() {
 
   return (
     <FocusScope focusWhen={false}>
-      <h2 className="mb-2 flex items-baseline pl-28 text-xl font-semibold text-white">
-        Continue watching
-        <span className="ml-4 text-sm font-normal text-[#667684]">
-          Hold OK to remove
-        </span>
-      </h2>
-      <div className="no-scrollbar flex gap-4 overflow-x-auto scroll-pl-[7.5rem] scroll-pr-12 pl-[7.5rem] pr-12 py-5">
-        {entries.map(entry => (
-          <ContinueCard key={entry.group} entry={entry} />
-        ))}
+      <div data-anchored>
+        <h2 className="mb-2 flex items-baseline pl-28 text-xl font-semibold text-white">
+          Continue watching
+          <span className="ml-4 text-sm font-normal text-[#667684]">
+            Hold OK to remove
+          </span>
+        </h2>
+        <div className="no-scrollbar flex gap-4 overflow-x-auto scroll-pl-[7.5rem] scroll-pr-12 pl-[7.5rem] pr-12 py-5">
+          {entries.map(entry => (
+            <ContinueCard key={entry.group} entry={entry} />
+          ))}
+          {entries.length > 4 && (
+            <div aria-hidden className="w-[80vw] flex-none" />
+          )}
+        </div>
       </div>
     </FocusScope>
   );
@@ -77,19 +84,24 @@ function ContinueCard({entry}: {entry: WatchEntry}) {
         group: entry.group,
         image: entry.image,
       }),
-    () => removeProgress(entry.group),
+    () => {
+      showToast("Removed from Continue watching");
+      removeProgress(entry.group);
+    },
   );
 
   return (
     <FocusButton
       plain
       aria-label={`Resume ${entry.name}`}
+      onFocus={e => startMarquee(e.currentTarget)}
+      onBlur={stopMarquee}
       className="group w-80 flex-none scroll-my-0 text-left"
       {...keys}>
       <Ratio
         ratio={WIDE}
-        className="rounded-lg bg-[#111418] transition-transform duration-200 ease-out group-focus:scale-[1.04] group-focus:ring-4 group-focus:ring-white">
-        <Poster src={entry.image} title={entry.name} />
+        className="rounded-lg bg-[#111418] transition-transform duration-150 ease-out group-focus:scale-[1.04] group-focus:ring-4 group-focus:ring-white">
+        <Poster src={entry.image} width="w500" title={entry.name} />
         <div className="absolute inset-x-3 bottom-3 h-1.5 overflow-hidden rounded-full bg-white/25">
           <div
             className="h-full rounded-full bg-white"
@@ -97,8 +109,8 @@ function ContinueCard({entry}: {entry: WatchEntry}) {
           />
         </div>
       </Ratio>
-      <p className="mt-3 truncate px-1 text-lg font-medium text-[#d3dbe2] transition-colors duration-200 group-focus:text-white">
-        {entry.name}
+      <p className="mt-4 truncate px-1 text-lg font-medium text-[#d3dbe2] transition-colors duration-200 group-focus:text-white">
+        <span data-marquee>{entry.name}</span>
       </p>
       {entry.duration > 0 && (
         <p className="mt-0.5 px-1 text-sm text-[#9aa8b3]">

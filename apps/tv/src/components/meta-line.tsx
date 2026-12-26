@@ -10,7 +10,10 @@ export default function MetaLine({
   rating?: number;
   parts: (string | undefined | false)[];
 }) {
-  const shown = parts.filter((p): p is string => !!p);
+  // Some providers send text as it would appear in a web page ("Sci-Fi &amp; Fantasy").
+  const shown = parts
+    .filter((p): p is string => !!p)
+    .map(p => p.replace(/&amp;/g, "&"));
   const hasRating = !!rating && rating > 0;
 
   return (

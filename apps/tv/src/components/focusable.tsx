@@ -13,14 +13,13 @@ import {
   useFocusable,
 } from "@noriginmedia/norigin-spatial-navigation";
 import {cn} from "../utils/cn";
+import {press} from "../utils/motion";
 
 // The library only hands out setFocus through its hook; keep a reference so
 // code outside a component (e.g. a history handler) can move focus by key.
 let setFocusByKey: (key: string) => void = () => {};
 export const sendFocus = (key: string) => setFocusByKey(key);
 
-// Keep the focused element on screen. `scroll-margin` utilities on the element
-// control how far it stays from the sticky header / screen edge.
 // The spatial-navigation library swallows the OK (Enter) key, which stops the
 // browser from synthesising a click on the focused element. Register OK as an
 // explicit click instead.
@@ -52,39 +51,113 @@ function isFirstControl(el: HTMLElement) {
   return topOf(el) - highest < 2;
 }
 
-// A row of cards scrolls sideways. scrollIntoView centres an element that is entirely out
-// of view (this Chromium's "nearest" does that), so stepping onto the first card past the edge
-// would jump the row by several cards. Move the row by just enough to bring the card
-// into view instead, leaving nothing for scrollIntoView to do horizontally.
-function nudgeRow(el: HTMLElement) {
-  let scroller = el.parentElement;
-  while (
-    scroller &&
-    scroller !== document.body &&
-    scroller.scrollWidth <= scroller.clientWidth
-  )
-    scroller = scroller.parentElement;
-  if (!scroller || scroller === document.body) return;
+// The closest ancestor that scrolls in that direction.
+function scrollerOf(el: HTMLElement, side: "x" | "y") {
+  for (
+    let p = el.parentElement;
+    p && p !== document.body && p !== document.documentElement;
+    p = p.parentElement
+  ) {
+    const style = getComputedStyle(p);
+    const overflow = side === "x" ? style.overflowX : style.overflowY;
+    if (overflow !== "auto" && overflow !== "scroll") continue;
+    if (side === "x" && p.scrollWidth > p.clientWidth) return p;
+    // A sideways row reports vertical overflow settings too; it isn't what scrolls a page up and down.
+    if (
+      side === "y" &&
+      p.scrollHeight > p.clientHeight + 1 &&
+      p.scrollWidth <= p.clientWidth
+    )
+      return p;
+  }
+  return null;
+}
+
+const px = (value: string) => parseFloat(value) || 0;
+
+// Glide there, using the browser's own smooth scrolling: it costs far less than moving things from a script.
+// A held key (presses close together) moves at once, or every new press would restart the glide and the
+// screen would fall behind the focus. So does a long way (coming back to a remembered place).
+let quick = false;
+let lastReveal = 0;
+function scrollToward(el: Element, side: "top" | "left", to: number) {
+  const view = side === "top" ? el.clientHeight : el.clientWidth;
+  const from = side === "top" ? el.scrollTop : el.scrollLeft;
+  const far = Math.abs(to - from) > view * 1.5;
+  el.scrollTo({[side]: to, behavior: quick || far ? "auto" : "smooth"});
+}
+
+// Slide the element's row so it is in view. In an anchored row (Home) the focused card always takes the
+// first position and the row moves under it; elsewhere the row moves just enough.
+function revealAcross(el: HTMLElement, anchored: boolean) {
+  const scroller = scrollerOf(el, "x");
+  if (!scroller) return;
   const style = getComputedStyle(scroller);
-  if (style.overflowX !== "auto" && style.overflowX !== "scroll") return;
   const box = scroller.getBoundingClientRect();
   const card = el.getBoundingClientRect();
-  const left = box.left + (parseFloat(style.scrollPaddingLeft) || 0);
-  const right = box.right - (parseFloat(style.scrollPaddingRight) || 0);
-  if (card.right > right) scroller.scrollLeft += card.right - right;
-  else if (card.left < left) scroller.scrollLeft -= left - card.left;
+  const left = box.left + px(style.scrollPaddingLeft);
+  const right = box.right - px(style.scrollPaddingRight);
+  let by = 0;
+  if (anchored || card.left < left) by = card.left - left;
+  else if (card.right > right) by = card.right - right;
+  if (by) scrollToward(scroller, "left", scroller.scrollLeft + by);
 }
+
+// And the page (or the panel it is in) up or down, keeping the element's `scroll-margin` around it.
+function revealDown(el: HTMLElement) {
+  const own = scrollerOf(el, "y");
+  // Pinned panels don't move with the page.
+  if (!own && el.closest(".sticky, .fixed")) return;
+  const scroller = own ?? document.scrollingElement!;
+  const box = own?.getBoundingClientRect();
+  const style = getComputedStyle(el);
+  const padding = own ? getComputedStyle(own) : undefined;
+  const rect = el.getBoundingClientRect();
+  const top = (box?.top ?? 0) + px(padding?.scrollPaddingTop ?? "");
+  const bottom =
+    (box?.bottom ?? window.innerHeight) -
+    px(padding?.scrollPaddingBottom ?? "");
+  const above = rect.top - px(style.scrollMarginTop) - top;
+  const below = rect.bottom + px(style.scrollMarginBottom) - bottom;
+  const by = above < 0 ? above : below > 0 ? Math.min(below, above) : 0;
+  if (by) scrollToward(scroller, "top", scroller.scrollTop + by);
+}
+
+const ROW_TOP = 0.06; // of the screen's height
 
 // Focus that comes from the pointer hovering a control: the control is already under the cursor,
 // so nothing may scroll (and wheel-scrolling under a still pointer must not drag focus around).
 let pointerFocusing = false;
 
+// Keep the focused element on screen.
 const reveal = (e: {currentTarget: HTMLElement}) => {
   if (pointerFocusing) return;
   const el = e.currentTarget;
-  nudgeRow(el);
-  el.scrollIntoView({block: "nearest", inline: "nearest"});
-  if (isFirstControl(el)) window.scrollTo(0, 0);
+  const now = Date.now();
+  quick = now - lastReveal < 180;
+  lastReveal = now;
+  // `data-anchored`: a Home row. The focused one is brought up to the top of the screen, past the banner.
+  const row = el.closest<HTMLElement>("[data-anchored]");
+  revealAcross(el, !!row);
+  const page = document.scrollingElement!;
+  if (row)
+    scrollToward(
+      page,
+      "top",
+      page.scrollTop +
+        row.getBoundingClientRect().top -
+        window.innerHeight * ROW_TOP,
+    );
+  else if (isFirstControl(el)) scrollToward(page, "top", 0);
+  // In a grid the focused card's row is kept mid-screen, whichever way you got there.
+  else if (el.closest("[data-grid]")) {
+    const card = el.getBoundingClientRect();
+    scrollToward(
+      page,
+      "top",
+      page.scrollTop + card.top + card.height / 2 - window.innerHeight / 2,
+    );
+  } else revealDown(el);
 };
 
 // `plain` skips the default focus ring so a component can draw its own
@@ -103,7 +176,10 @@ export function FocusButton({
 }: FocusButtonProps) {
   const {ref, focusKey: key} = useFocusable({
     focusKey,
-    onEnterPress: () => clickOnEnter(ref.current)(),
+    onEnterPress: () => {
+      if (ref.current) press(ref.current);
+      clickOnEnter(ref.current)();
+    },
   });
   return (
     <button

@@ -157,8 +157,8 @@ export default function InfiniteGrid({
       };
     };
     const el = grid.current;
-    // While an arrow key is held the page scrolls too fast to read: skip painting the
-    // posters (the cards keep their background) and show them again once it stops.
+    // While an arrow key is held the page scrolls too fast to read: new posters aren't
+    // requested until it stops (ones already seen still show).
     let lastKey = 0;
     let settle = 0;
     let busy = false; // a move is still being drawn
@@ -177,11 +177,9 @@ export default function InfiniteGrid({
       if (!cell || !cols) return;
       // Only a key held while focus is inside this grid counts: elsewhere nothing is hidden.
       if (held) {
-        el.classList.add("fast");
         setFastScrolling(true);
         window.clearTimeout(settle);
         settle = window.setTimeout(() => {
-          el.classList.remove("fast");
           setFastScrolling(false);
           ahead.current = {dir: 0, rows: 0};
         }, 200);

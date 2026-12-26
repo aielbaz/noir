@@ -119,6 +119,52 @@
   }
 }
 
+/* Arriving content: see utils/motion.ts for the movements that answer the remote. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+/* The banner's current dot filling up to the next title. */
+@keyframes dwell {
+  from {
+    transform: translateX(-100%);
+  }
+}
+.rise {
+  animation: rise 0.3s ease-out;
+}
+.arrive {
+  animation: arrive 0.3s ease-out;
+}
+/* Play / pause, in the middle of the picture. */
+@keyframes flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+.flash {
+  animation: flash 0.6s ease-out;
+}
+.dwell {
+  animation: dwell 9s linear;
+}
+
 input {
   font-family: inherit;
 }
@@ -160,9 +206,4 @@ select option {
   box-shadow:
     0 0 0 3px #050607,
     0 0 0 7px #fff;
-}
-
-/* Held arrow key in a grid: posters aren't painted until it stops (see infinite-grid.tsx). */
-[data-grid].fast img {
-  visibility: hidden;
 }

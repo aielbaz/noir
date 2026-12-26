@@ -9,6 +9,7 @@ import {useEffect, useState} from "react";
 
 import {hasSavedLogin} from "../utils/saved-login";
 import ExitDialog from "../components/exit-dialog";
+import Toaster from "../components/toast";
 import {handleBack} from "../utils/back-handler";
 import {KEY, codeOf} from "../utils/keys";
 
@@ -67,6 +68,7 @@ function RootLayout() {
   return (
     <>
       <Outlet />
+      <Toaster />
       {confirmExit && (
         <ExitDialog onExit={exitApp} onStay={() => setConfirmExit(false)} />
       )}

@@ -1,12 +1,8 @@
 import {useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {getRouteApi} from "@tanstack/react-router";
-import {
-  firstImageUrl,
-  getSeriesInfo,
-  streamUrl,
-  type Episode,
-} from "../utils/xtream";
+import {getSeriesInfo, streamUrl, type Episode} from "../utils/xtream";
+import {backdropUrl, sized} from "../utils/art";
 import {useApp} from "../context/app-provider";
 import {cn} from "../utils/cn";
 import CatalogPage from "./catalog-page";
@@ -105,7 +101,7 @@ function SeriesDetail({id}: {id: string}) {
     });
   }
 
-  const backdrop = firstImageUrl(info?.backdrop_path);
+  const backdrop = backdropUrl(info?.backdrop_path);
   const poster = info?.cover || undefined;
   const rating = Number(info?.rating);
   const year = (info?.releaseDate || info?.release_date || "").slice(0, 4);
@@ -148,7 +144,7 @@ function SeriesDetail({id}: {id: string}) {
         ) : (
           poster && (
             <img
-              src={poster}
+              src={sized(poster, "w500")}
               alt=""
               className="size-full scale-125 object-cover object-top opacity-20"
             />

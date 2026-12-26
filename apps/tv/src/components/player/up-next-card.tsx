@@ -1,4 +1,5 @@
 import {useEffect, useState} from "react";
+import {sized} from "../../utils/art";
 import {useMediaState} from "@vidstack/react";
 import {useBackHandler} from "../../hooks/use-back-handler";
 import {cn} from "../../utils/cn";
@@ -68,7 +69,7 @@ export default function UpNextCard({
           {/* Providers' pictures often fail to load: a play mark stands in for them. */}
           {episode.image && !broken ? (
             <img
-              src={episode.image}
+              src={sized(episode.image, "w342")}
               alt=""
               decoding="async"
               onError={() => setBroken(true)}

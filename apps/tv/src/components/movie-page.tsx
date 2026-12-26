@@ -1,6 +1,7 @@
 import {useQuery} from "@tanstack/react-query";
 import {getRouteApi} from "@tanstack/react-router";
-import {firstImageUrl, getVodInfo, streamUrl, vodArt} from "../utils/xtream";
+import {getVodInfo, streamUrl, vodArt} from "../utils/xtream";
+import {backdropUrl, sized} from "../utils/art";
 import {useApp} from "../context/app-provider";
 import {favoriteKey, toggleFavorite, useFavorites} from "../utils/favorites";
 import {
@@ -47,7 +48,7 @@ export default function MoviePage() {
   const saved = getProgress(progressId);
   const resumable = !!saved && saved.duration > 0 && saved.position > 10;
 
-  const backdrop = firstImageUrl(info?.backdrop_path);
+  const backdrop = backdropUrl(info?.backdrop_path);
   const poster = info?.movie_image || undefined;
   const rating = Number(info?.rating);
   const year = (info?.releasedate ?? "").slice(0, 4);
@@ -94,7 +95,7 @@ export default function MoviePage() {
         // No backdrop from the provider: the poster, enlarged and dimmed, fills in.
         poster && (
           <img
-            src={poster}
+            src={sized(poster, "w500")}
             alt=""
             aria-hidden
             className="absolute inset-0 size-full scale-125 object-cover object-top opacity-35"
@@ -201,7 +202,7 @@ export default function MoviePage() {
                 <Ratio
                   ratio={POSTER}
                   className="overflow-hidden rounded-lg bg-[#111418]">
-                  <Poster src={poster} title={name} />
+                  <Poster src={poster} width="w500" title={name} />
                 </Ratio>
               </div>
             )}

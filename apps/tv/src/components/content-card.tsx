@@ -3,6 +3,7 @@ import {favoriteKey, toggleFavorite, useFavorites} from "../utils/favorites";
 import {useActionKeys} from "../hooks/use-action-keys";
 import {FocusButton} from "./focusable";
 import {useWatched} from "../utils/progress";
+import {startMarquee, stopMarquee} from "../utils/motion";
 import {useSettings} from "../utils/settings";
 import {CheckIcon, HeartIcon, StarIcon} from "./icons";
 import Poster from "./poster";
@@ -47,13 +48,17 @@ export default function ContentCard({
       plain
       focusKey={focusKey}
       aria-label={item.name}
-      onFocus={() => onFocusItem?.(kind, item)}
+      onFocus={e => {
+        startMarquee(e.currentTarget);
+        onFocusItem?.(kind, item);
+      }}
+      onBlur={stopMarquee}
       className="group block w-full scroll-my-28 text-left"
       {...keys}>
       {/* Only the poster reacts to focus: it lifts and gets a clean white ring. */}
       <Ratio
         ratio={wide ? SQUARE : POSTER}
-        className="rounded-lg bg-[#111418] transition-transform duration-200 ease-out group-focus:scale-[1.06] group-focus:ring-4 group-focus:ring-white"
+        className="rounded-lg bg-[#111418] transition-transform duration-150 ease-out group-focus:scale-[1.06] group-focus:ring-4 group-focus:ring-white"
         innerClassName="flex items-center justify-center">
         <Poster
           src={item.stream_icon || item.cover}
@@ -74,11 +79,11 @@ export default function ContentCard({
         )}
       </Ratio>
 
-      <div className={cn("mt-3 px-1", kind !== "live" && "min-h-[3.125rem]")}>
+      <div className={cn("mt-4 px-1", kind !== "live" && "min-h-[3.125rem]")}>
         <p
           dir="auto"
           className="truncate text-lg font-medium text-[#d3dbe2] transition-colors duration-200 group-focus:text-white">
-          {item.name}
+          <span data-marquee>{item.name}</span>
         </p>
         {hasMeta && (
           <p className="mt-0.5 flex items-center text-sm text-[#9aa8b3]">

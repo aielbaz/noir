@@ -1,10 +1,19 @@
 import {useEffect, useRef, useState, useSyncExternalStore} from "react";
 import {cn} from "../utils/cn";
+import {sized, type ArtWidth} from "../utils/art";
 
-// Artwork already shown this session. The provider's images carry no real cache
-// lifetime, so the browser keeps re-checking them; remembering them here lets a
-// remounted card show its picture at once instead of blanking and fading in again.
-const shown = new Set<string>();
+// Pictures shown recently. The provider's images carry no real cache lifetime, so the browser keeps
+// re-checking them with the server; while an Image object still refers to one, it is reused at once. That
+// way a card that comes back shows its picture immediately instead of blanking and fading in again.
+const KEPT = 250; // the most recent ones; older ones are let go to spare the TV's memory
+const shown = new Map<string, HTMLImageElement>();
+function keep(url: string) {
+  const image = shown.get(url) ?? new Image();
+  if (!image.src) image.src = url;
+  shown.delete(url);
+  shown.set(url, image);
+  if (shown.size > KEPT) shown.delete(shown.keys().next().value!);
+}
 
 // A list being scrolled through at speed (a key held down) mounts hundreds of cards
 // that are gone a moment later. Their pictures aren't requested while that lasts,
@@ -23,21 +32,24 @@ const subscribe = (cb: () => void) => {
   };
 };
 
-const PRELOAD_DELAY = 600; // cards near the screen (not on it) load a moment after the visible ones
+const PRELOAD_DELAY = 150; // cards near the screen (not on it) load a moment after the visible ones
 
 // Image that fades in once decoded and falls back to the title if it fails.
 // Providers' artwork is slow and often broken, so both states matter.
 export default function Poster({
-  src,
+  src: original,
+  width = "w342",
   title,
   contain = false,
   className,
 }: {
   src?: string;
+  width?: ArtWidth;
   title: string;
   contain?: boolean;
   className?: string;
 }) {
+  const src = sized(original, width);
   const [state, setState] = useState<"loading" | "ready" | "error">(
     src ? (shown.has(src) ? "ready" : "loading") : "error",
   );
@@ -49,9 +61,12 @@ export default function Poster({
   useEffect(() => {
     const el = ref.current;
     if (requested || fast || !el) return;
-    const observer = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting) setRequested(true);
-    });
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries[0].isIntersecting) setRequested(true);
+      },
+      {rootMargin: "400px 0px"},
+    );
     observer.observe(el);
     const timer = window.setTimeout(() => setRequested(true), PRELOAD_DELAY);
     return () => {
@@ -59,6 +74,15 @@ export default function Poster({
       window.clearTimeout(timer);
     };
   }, [requested, fast]);
+
+  // A card that goes away before its picture has arrived gives up the download, freeing the connection
+  // for the ones now on screen.
+  useEffect(() => {
+    const el = ref.current;
+    return () => {
+      if (el && !el.complete) el.removeAttribute("src");
+    };
+  }, []);
 
   if (state === "error") {
     return (
@@ -73,12 +97,12 @@ export default function Poster({
       alt=""
       decoding="async"
       onLoad={() => {
-        if (src) shown.add(src);
+        if (src) keep(src);
         setState("ready");
       }}
       onError={() => setState("error")}
       className={cn(
-        "transition-opacity duration-300",
+        "transition-opacity duration-200",
         state === "ready" ? "opacity-100" : "opacity-0",
         contain
           ? "size-[80%] object-contain"
