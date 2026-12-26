@@ -1,5 +1,13 @@
-import {startTransition, useEffect, useMemo, useState} from "react";
+import {
+  startTransition,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+} from "react";
+import {KEY, codeOf} from "../utils/keys";
 import {useIsRestoring} from "@tanstack/react-query";
+import {queryClient} from "../react-query/client";
 import {useCategories, useCategoryHead} from "../hooks/use-catalog";
 import {useHomeLists} from "../hooks/use-home-lists";
 import {
@@ -13,21 +21,19 @@ import {useNavFocus} from "../hooks/use-nav-focus";
 import {msSinceKeyPress} from "../utils/remote-activity";
 import {usePlayItem} from "../hooks/use-play";
 import {describeError} from "../utils/http";
-import {readRow, writeRow} from "../utils/row-cache";
-import {getSettings} from "../utils/settings";
-import {useApp} from "../context/app-provider";
-import {useFavorites} from "../utils/favorites";
+import {favoriteKey, toggleFavorite, useFavorites} from "../utils/favorites";
 import {
   firstImageUrl,
   type Category,
   type Item,
   type Kind,
 } from "../utils/xtream";
+import {backdropUrl, sized} from "../utils/art";
 import ContentRow, {type Entry} from "./content-row";
 import ContinueRow from "./continue-row";
 import {FocusButton, FocusScope} from "./focusable";
 import ActionButton from "./button";
-import {ChevronRightIcon, PlayIcon, StarIcon} from "./icons";
+import {HeartIcon, PlayIcon, StarIcon} from "./icons";
 import Ratio, {POSTER} from "./ratio";
 
 const ROW_SIZE = 20;
@@ -65,6 +71,8 @@ export default function HomePage() {
   const retry = () => {
     movies.refetch();
     series.refetch();
+    // The banner fails on its own when its categories are chosen ones: it is asked again too.
+    queryClient.resetQueries({queryKey: ["hero"]});
   };
   // Nothing to show up there: the chosen categories have no titles, or the whole page is empty.
   const empty =
@@ -74,10 +82,10 @@ export default function HomePage() {
   // Full-width page (-ml-28 cancels the layout's rail gutter) so the hero can run
   // behind the pill; rows and hero text add the gutter back as padding.
   return (
-    // Last launch's banner is on screen before the lists are: focus its button then, not a second later.
+    // Focus waits for the banner's button to exist (or for there to be no banner).
     <FocusScope
-      focusWhen={!loading || heroItems.length > 0}
-      className="-ml-28 min-h-screen overflow-x-hidden pb-20">
+      focusWhen={heroItems.length > 0 || (!loading && noHero)}
+      className="-ml-28 min-h-screen overflow-x-hidden pb-[40vh]">
       {heroItems.length > 0 ? (
         <Hero
           key={heroId(heroItems[0])}
@@ -98,6 +106,7 @@ export default function HomePage() {
               title="My list"
               entries={favoriteEntries}
               onSelect={onSelect}
+              anchored
             />
           </>
         )}
@@ -149,57 +158,55 @@ function Shelf({
 }) {
   // Only fetches its category once it scrolls near the viewport.
   const [ref, near] = useInView<HTMLDivElement>({
-    rootMargin: "600px 0px",
+    rootMargin: "1100px 0px",
     once: true,
   });
 
-  // Saved copy of this row: shown straight away, and the fetch is skipped while it is newer than the refresh interval.
-  const {creds} = useApp();
-  const rowKey = `${creds?.base}:${creds?.username}:${kind}:${category.category_id}`;
-  const [{saved, due}] = useState(() => {
-    const row = readRow(rowKey);
-    const minutes = getSettings().refreshMinutes;
-    return {
-      saved: row,
-      due: !row || (minutes !== 0 && Date.now() - row.t > minutes * 60_000),
-    };
-  }); // read once, when the row appears; the initializer is where React lets a component read the clock
-
-  const {data} = useCategoryHead(
+  const {data, error, refetch} = useCategoryHead(
     kind,
-    near && due ? category.category_id : null,
+    category.category_id,
     ROW_SIZE,
+    near,
   );
-  useEffect(() => {
-    if (data?.length) writeRow(rowKey, data.slice(0, ROW_SIZE));
-  }, [data, rowKey]);
-  const source = data ?? saved?.items;
   const items = useMemo<Entry[]>(
-    () => (source ?? []).slice(0, ROW_SIZE).map(item => ({kind, item})),
-    [source, kind],
+    () => (data ?? []).map(item => ({kind, item})),
+    [data, kind],
   );
+
+  const title = `${label} · ${category.category_name}`;
+
+  if (items.length === 0 && error)
+    return (
+      <div ref={ref} className="space-y-4 py-4 pl-28">
+        <h2 className="text-xl font-semibold text-white">{title}</h2>
+        <p className="text-lg text-gray-400">{describeError(error)}</p>
+        <ActionButton
+          focusKey={`row-retry-${kind}-${category.category_id}`}
+          variant="primary"
+          onClick={() => refetch()}>
+          Retry
+        </ActionButton>
+      </div>
+    );
 
   // Placeholder keeps scroll height stable until the row has loaded.
   if (items.length === 0)
     return (
-      <div ref={ref} className={source ? "hidden" : undefined}>
-        {!source && <RowSkeleton />}
+      <div ref={ref} className={data ? "hidden" : undefined}>
+        {!data && <RowSkeleton />}
       </div>
     );
 
   return (
-    <div ref={ref}>
-      <ContentRow
-        title={`${label} · ${category.category_name}`}
-        entries={items}
-        onSelect={onSelect}
-      />
+    <div ref={ref} className="arrive">
+      <ContentRow title={title} entries={items} onSelect={onSelect} anchored />
     </div>
   );
 }
 
 const HERO_BOX = "h-[64vh] min-h-[420px]";
 const MAX_SLIDES = 10;
+const SLIDE_MS = 9000; // how long a title stays; the dot's fill in index.css takes the same
 const QUIET_MS = 2500; // the banner waits this long after the last key press before changing
 // A movie slide whose backdrop is its own poster (its details have none, or haven't arrived yet).
 const posterOnly = (slide: HeroItem) =>
@@ -239,7 +246,7 @@ function RowSkeleton() {
               ratio={POSTER}
               className="overflow-hidden rounded-lg bg-[#111418]"
             />
-            <div className="mt-3 px-1">
+            <div className="mt-4 px-1">
               <div className="flex h-7 items-center">
                 <div className="h-4 w-3/4 rounded bg-white/10" />
               </div>
@@ -280,7 +287,7 @@ function Hero({
   // Text and buttons show straight away; only the artwork waits to be decoded, then fades in.
   // Backdrops already decoded this session show at once when the page is revisited. The first backdrop
   // gates the reveal (the others would only slow it down): its own <img> tells us when it has loaded.
-  const firstUrl = firstImageUrl(slides[0].backdrop_path);
+  const firstUrl = backdropUrl(slides[0].backdrop_path);
   const [ready, setReady] = useState(
     () => !firstUrl || decodedBackdrops.has(firstUrl),
   );
@@ -311,7 +318,7 @@ function Hero({
         });
       }, ms);
     };
-    arm(9000);
+    arm(SLIDE_MS);
     return () => window.clearTimeout(timer);
   }, [onScreen, inMenu, index, slides.length]);
 
@@ -327,7 +334,7 @@ function Hero({
       ((f: () => void) => window.setTimeout(f, 300));
     const handle = idle(() => {
       for (let k = 1; k <= PREFETCH_AHEAD; k++) {
-        const url = firstImageUrl(
+        const url = backdropUrl(
           slides[(index + k) % slides.length].backdrop_path,
         );
         if (url) new Image().src = url;
@@ -337,6 +344,27 @@ function Hero({
       if (window.cancelIdleCallback) window.cancelIdleCallback(handle);
     };
   }, [index, slides]);
+  // Left on "Watch now" and Right on the last button step through the titles. Left on the first title
+  // still opens the menu.
+  const show = (i: number) => {
+    setQuick(true);
+    setIndex((i + slides.length) % slides.length);
+  };
+  const onArrow = useEffectEvent((e: KeyboardEvent) => {
+    const code = codeOf(e);
+    if (code !== KEY.left && code !== KEY.right) return;
+    const on = (document.activeElement as HTMLElement | null)?.dataset.fk;
+    if (on !== (code === KEY.left ? "hero-watch" : "hero-list")) return;
+    if (slides.length < 2 || (code === KEY.left && index === 0)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    show(code === KEY.right ? index + 1 : index - 1);
+  });
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => onArrow(e);
+    window.addEventListener("keydown", listener, true);
+    return () => window.removeEventListener("keydown", listener, true);
+  }, []);
   const isNear = (i: number) => {
     const ahead = (i - index + slides.length) % slides.length;
     return ahead <= 1 || ahead === slides.length - 1;
@@ -347,6 +375,10 @@ function Hero({
 
   const hero = slides[index];
   const rating = Number(hero.rating);
+  const favorites = useFavorites();
+  const listed = favorites.some(
+    f => f.key === favoriteKey(hero.heroKind, hero),
+  );
 
   return (
     <FocusScope
@@ -368,7 +400,7 @@ function Hero({
                 key={heroId(slide)}
                 className={`absolute inset-0 ${fade(i)}`}>
                 <img
-                  src={firstImageUrl(slide.backdrop_path)}
+                  src={backdropUrl(slide.backdrop_path)}
                   alt=""
                   // A failed picture shouldn't leave the first one waiting forever; a loaded one is decoded before it fades in.
                   onLoad={
@@ -385,7 +417,7 @@ function Hero({
                 {posterOnly(slide) && (
                   <>
                     <img
-                      src={slide.stream_icon}
+                      src={sized(slide.stream_icon, "w500")}
                       alt=""
                       className="absolute left-[72%] top-0 h-[118%] w-auto max-w-none -translate-x-1/2"
                     />
@@ -398,27 +430,30 @@ function Hero({
         <div className="absolute inset-0 bg-gradient-to-r from-[#050607] via-[#050607]/60 to-black/25" />
 
         <div className="absolute bottom-16 left-28 max-w-2xl">
-          <div className="mb-3 flex items-center gap-3 text-sm font-semibold text-gray-200">
-            {rating > 0 && (
-              <span className="flex items-center text-amber-400">
-                <StarIcon className="mr-1 size-4" />
-                {rating.toFixed(1)}
-              </span>
-            )}
-            {hero.genre && <span>{hero.genre}</span>}
-          </div>
-          <h1
-            dir="auto"
-            className="mb-4 line-clamp-2 text-6xl font-bold leading-tight text-white">
-            {hero.name}
-          </h1>
-          {hero.plot && (
-            <p
+          {/* Keyed by title so the words rise in with each one; the buttons stay, and keep focus. */}
+          <div key={heroId(hero)} className="rise">
+            <div className="mb-3 flex items-center gap-3 text-sm font-semibold text-gray-200">
+              {rating > 0 && (
+                <span className="flex items-center text-amber-400">
+                  <StarIcon className="mr-1 size-4" />
+                  {rating.toFixed(1)}
+                </span>
+              )}
+              {hero.genre && <span>{hero.genre.replace(/&amp;/g, "&")}</span>}
+            </div>
+            <h1
               dir="auto"
-              className="mb-7 line-clamp-3 max-w-xl text-lg text-gray-200">
-              {hero.plot}
-            </p>
-          )}
+              className="mb-4 line-clamp-2 text-6xl font-bold leading-tight text-white">
+              {hero.name}
+            </h1>
+            {hero.plot && (
+              <p
+                dir="auto"
+                className="mb-7 line-clamp-3 max-w-xl text-lg text-gray-200">
+                {hero.plot}
+              </p>
+            )}
+          </div>
           <div className="flex items-center gap-6">
             <ActionButton
               focusKey="hero-watch"
@@ -427,20 +462,40 @@ function Hero({
               onClick={() => onSelect(hero.heroKind, hero)}>
               Watch now
             </ActionButton>
+            <FocusButton
+              focusKey="hero-list"
+              aria-label={listed ? "Remove from My list" : "Add to My list"}
+              onClick={() => toggleFavorite(hero.heroKind, hero)}
+              className="-ml-2 flex size-14 items-center justify-center rounded-full bg-white/15 text-white">
+              <HeartIcon className="size-6" filled={listed} />
+            </FocusButton>
           </div>
         </div>
 
-        {/* Level with the Watch now button, so Right from it lands here. */}
         {slides.length > 1 && (
-          <FocusButton
-            aria-label="Next title"
-            onClick={() => {
-              setQuick(true);
-              setIndex(i => (i + 1) % slides.length);
-            }}
-            className="absolute bottom-16 right-12 flex h-14 w-14 items-center justify-center rounded-full bg-white/15 text-white">
-            <ChevronRightIcon className="size-7" />
-          </FocusButton>
+          <>
+            {/* Where you are. The pointer can pick one; the remote steps with Left and Right. */}
+            <div className="absolute bottom-[4.5rem] left-1/2 flex -translate-x-1/2">
+              {slides.map((slide, i) => (
+                <button
+                  key={heroId(slide)}
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={`Show ${slide.name}`}
+                  onClick={() => show(i)}
+                  className="px-1.5 py-3">
+                  <span
+                    className={`block h-2 overflow-hidden rounded-full bg-white/35 transition-all duration-200 ${i === index ? "w-10" : "w-2"}`}>
+                    {i === index && (
+                      <span
+                        className={`block h-full rounded-full bg-white ${onScreen && !inMenu ? "dwell" : ""}`}
+                      />
+                    )}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </>
         )}
       </div>
     </FocusScope>

@@ -1,4 +1,4 @@
-// Minimal JSON-over-fetch helper. Deliberately dependency-free: the oldest
+// Minimal JSON-over-fetch helper, used by the page and by the lists worker. Deliberately dependency-free: the oldest
 // target TVs run Chromium 79, which lacks newer platform APIs that general
 // purpose HTTP libraries lean on (AbortSignal.timeout/any, throwIfAborted...).
 
@@ -55,8 +55,8 @@ export async function getJson<T>(
     timedOut = true;
     controller.abort();
   };
-  let timer = window.setTimeout(expire, FIRST_BYTE_MS);
-  const total = window.setTimeout(expire, TIMEOUT_MS);
+  let timer = setTimeout(expire, FIRST_BYTE_MS);
+  const total = setTimeout(expire, TIMEOUT_MS);
   const onAbort = () => controller.abort();
   if (signal?.aborted) controller.abort();
   else signal?.addEventListener("abort", onAbort);
@@ -69,8 +69,8 @@ export async function getJson<T>(
     });
     if (response.type === "opaqueredirect") {
       // Some providers legitimately redirect (e.g. to https), so give it a short chance.
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
         timedOut = true;
         controller.abort();
       }, REDIRECT_MS);
@@ -81,7 +81,7 @@ export async function getJson<T>(
         throw error;
       }
     }
-    window.clearTimeout(timer);
+    clearTimeout(timer);
     if (!response.ok) throw new HttpError(response.status);
     return (await response.json()) as T;
   } catch (error) {
@@ -89,8 +89,8 @@ export async function getJson<T>(
       throw error instanceof RedirectError ? error : new TimeoutError();
     throw error;
   } finally {
-    window.clearTimeout(timer);
-    window.clearTimeout(total);
+    clearTimeout(timer);
+    clearTimeout(total);
     signal?.removeEventListener("abort", onAbort);
   }
 }

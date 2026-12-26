@@ -1,7 +1,6 @@
 import {
   startTransition,
   useEffect,
-  useMemo,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -9,12 +8,11 @@ import {useIsRestoring, useQuery} from "@tanstack/react-query";
 import {useApp} from "../context/app-provider";
 import {useCategorySelection} from "./use-category-selection";
 import {queryClient} from "../react-query/client";
-import {savedNewest, syncListLater} from "../utils/lists-client";
-import {pickNewest, slimShow} from "../utils/newest";
+import {newestItems} from "../utils/lists-client";
+import {backdropUrl} from "../utils/art";
 import {msSinceKeyPress} from "../utils/remote-activity";
 import {
   firstImageUrl,
-  getItems,
   getVodInfo,
   type Creds,
   type Item,
@@ -33,45 +31,6 @@ const QUIET_MS = 1500; // a new banner waits this long after the last key press
 
 // Backdrops already decoded this session: a banner showing one of them can appear at once.
 export const decodedBackdrops = new Set<string>();
-
-// The banner is also saved on the device, one per account, with the choice of categories it was built
-// for, so the next launch shows it at once while the real one is rebuilt.
-const savedHeroKey = (creds: Creds) =>
-  `streambox_hero4:${creds.base}:${creds.username}`;
-
-// Banners saved by earlier versions, one per choice of categories: removed once per launch.
-let oldBannersRemoved = false;
-function removeOldBanners() {
-  if (oldBannersRemoved) return;
-  oldBannersRemoved = true;
-  for (const k of Object.keys(localStorage))
-    if (k.startsWith("streambox_hero") && !k.startsWith("streambox_hero4:"))
-      localStorage.removeItem(k);
-}
-
-function readSavedHero(key: string, selection: string): HeroItem[] {
-  removeOldBanners();
-  try {
-    const saved = key ? JSON.parse(localStorage.getItem(key) ?? "null") : null;
-    return saved?.selection === selection && Array.isArray(saved.items)
-      ? saved.items
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveHero(creds: Creds, selection: string, items: HeroItem[]) {
-  if (!items.length) return;
-  try {
-    localStorage.setItem(
-      savedHeroKey(creds),
-      JSON.stringify({selection, items}),
-    );
-  } catch {
-    /* storage full: next launch just waits */
-  }
-}
 
 // Whether a details response is for the title in the list. Only judged when both names are in the
 // Latin alphabet (an Arabic list name against an English details name proves nothing), and the
@@ -100,34 +59,6 @@ function unnumbered(item: Item): Item {
   return copy;
 }
 
-// The newest titles of the chosen categories: from the full list saved on the device, or, while that
-// is still downloading (a first launch: it is tens of megabytes), from the categories' own small
-// requests. Those are the requests the Home rows make, so a row and the banner share one.
-async function newestOf(
-  creds: Creds,
-  kind: Kind,
-  count: number,
-  categoryIds: string[],
-) {
-  const saved = await savedNewest(creds, kind, count, categoryIds).catch(
-    () => null,
-  );
-  if (saved) return saved;
-  syncListLater(creds, kind);
-  const all: Item[] = [];
-  // One at a time: this provider allows a single connection.
-  for (const id of categoryIds) {
-    const items = await queryClient.fetchQuery({
-      queryKey: ["items", kind, id],
-      queryFn: ({signal}) => getItems(creds, kind, id, {signal}),
-      staleTime: 5 * 60_000,
-      structuralSharing: false,
-    });
-    all.push(...(kind === "series" ? items.map(slimShow) : items));
-  }
-  return pickNewest(all, kind, count, categoryIds);
-}
-
 // The banner while it is being built (see useNewestHero): shown only when there is nothing better,
 // and never saved. One at a time, for the account and choice of categories it is being built for.
 let draft: {key: string; items: HeroItem[]} = {key: "", items: []};
@@ -150,8 +81,8 @@ let oldHeroQueriesRemoved = false;
 
 export const useHeroSelection = () => useCategorySelection("heroSelection", 1);
 
-// The newest additions across movies and shows, alternating between the two (see newestOf for where
-// they come from). Shows already carry their backdrop; a movie's list entry doesn't, so the newest
+// The newest additions across movies and shows, alternating between the two (from the saved full
+// lists, or the categories' own requests). Shows already carry their backdrop; a movie's list entry doesn't, so the newest
 // movies each fetch their small details (the same ones the movie page uses, so they are reused).
 // There is one saved banner per account, not one per choice of categories: it remembers which choice
 // it was built for, and a different choice rebuilds it (the old one would only take up space).
@@ -185,10 +116,10 @@ export function useNewestHero(selection: string[] | undefined) {
       const wantMovies = movieCategories.length > 0;
       const wantShows = showCategories.length > 0;
       const movies = wantMovies
-        ? await newestOf(creds!, "movie", 24, movieCategories)
+        ? await newestItems(creds!, "movie", 24, movieCategories)
         : [];
       const shows = wantShows
-        ? await newestOf(creds!, "series", 12, showCategories)
+        ? await newestItems(creds!, "series", 12, showCategories)
         : [];
 
       // Shows' dates are their last update (a new episode), which is nearly always more recent than a
@@ -256,7 +187,6 @@ export function useNewestHero(selection: string[] | undefined) {
       if (slides.length >= 2 && failed === slides.length)
         throw new Error("Movie details unavailable");
       const mixed = mix(slides);
-      saveHero(creds!, wanted!, mixed); // for the next launch's first paint
       return {selection: wanted!, items: mixed};
     },
   });
@@ -277,6 +207,7 @@ export function useNewestHero(selection: string[] | undefined) {
   return {
     data: matches ? query.data!.items : undefined,
     draft: draftItems,
+    failed: query.isError,
     isSuccess: query.isSuccess && matches,
   };
 }
@@ -289,7 +220,7 @@ function useSettledHero(wanted: HeroItem[]) {
   if (!shown.length && wanted.length) setShown(wanted);
   useEffect(() => {
     if (wanted === shown || !shown.length) return;
-    const url = firstImageUrl(wanted[0]?.backdrop_path);
+    const url = backdropUrl(wanted[0]?.backdrop_path);
     let cancelled = false;
     let timer = 0;
     const apply = () => {
@@ -321,26 +252,12 @@ function useSettledHero(wanted: HeroItem[]) {
 
 // Everything Home needs for its banner: what to show now, and whether there is nothing to show at all.
 export function useHomeHero() {
-  const {creds} = useApp();
   const selection = useHeroSelection();
   const newest = useNewestHero(selection);
-  const selectionKey = selection?.join(",") ?? "";
-  const savedKey = creds && selection ? savedHeroKey(creds) : "";
-  // Last launch's banner shows at once while the real one is rebuilt; it is only replaced if the new one differs
-  // (keeping the same array then means nothing on screen is touched).
-  const saved = useMemo(
-    () => readSavedHero(savedKey, selectionKey),
-    [savedKey, selectionKey],
-  );
-  const fresh = newest.data ?? NO_SLIDES;
-  const wanted = useMemo(() => {
-    // Nothing built yet: last launch's banner, or failing that the one being built.
-    if (!fresh.length) return saved.length ? saved : newest.draft;
-    // Compared whole, not by title alone: a film that had only its poster can gain a backdrop and a plot.
-    return JSON.stringify(fresh) === JSON.stringify(saved) ? saved : fresh;
-  }, [fresh, saved, newest.draft]);
+  // The banner itself, or until it is built the one being put together.
+  const wanted = newest.data?.length ? newest.data : newest.draft;
   return {
     items: useSettledHero(wanted),
-    none: newest.isSuccess && newest.data?.length === 0,
+    none: newest.failed || (newest.isSuccess && newest.data?.length === 0),
   };
 }

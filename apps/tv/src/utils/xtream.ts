@@ -200,18 +200,6 @@ export function itemsUrl(creds: Creds, kind: Kind, categoryId: string | null) {
   return `${creds.base}/player_api.php?${qs}`;
 }
 
-export async function getItems(
-  creds: Creds,
-  kind: Kind,
-  categoryId: string | null,
-  options: RequestOptions = {},
-) {
-  const params: Record<string, string> = categoryId
-    ? {category_id: categoryId}
-    : {};
-  return asList<Item>(await api(creds, ACTIONS[kind].items, params, options));
-}
-
 export function getVodInfo(
   creds: Creds,
   vodId: string,

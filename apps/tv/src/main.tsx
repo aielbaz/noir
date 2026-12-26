@@ -8,7 +8,10 @@ import "./index.css";
 import App from "./App.tsx";
 import {hoverToFocus} from "./components/focusable.tsx";
 import {wheelToScroll} from "./utils/wheel-scroll.ts";
+import {bumpAtEdges} from "./utils/motion.ts";
 import {queryClient, persister, CACHE_MAX_AGE} from "./react-query/client.ts";
+import {awayTooLong, saved} from "./utils/settings.ts";
+import {clearLists} from "./utils/lists-client.ts";
 
 // Flexbox `gap` arrived in Chromium 84. Detect it so the CSS fallback in
 // tailwind.config.cjs can take over on older TVs.
@@ -30,6 +33,26 @@ init({shouldFocusDOMNode: true, useGetBoundingClientRect: true});
 
 wheelToScroll();
 hoverToFocus();
+bumpAtEdges();
+
+// The query cache is dropped by its buster (below); the full lists are saved apart from it.
+if (saved.expired) void clearLists();
+
+// webOS keeps the app alive in the background, so "opening" it is often just coming back to the screens it
+// had hours ago. After longer than the refresh interval, start over from Home with fresh lists. A film or
+// channel left in the player is not interrupted.
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (
+    hiddenAt &&
+    awayTooLong(hiddenAt) &&
+    !window.location.hash.startsWith("#/player")
+  ) {
+    window.location.hash = "#/";
+    window.location.reload();
+  }
+});
 
 // focus() scrolls on its own, and this Chromium centres an element that is wholly out of
 // view: stepping onto the next card past a row's edge would jump the row by several cards.
@@ -55,7 +78,8 @@ fontReady.then(() =>
       persistOptions={{
         persister,
         maxAge: CACHE_MAX_AGE,
-        buster: "v2",
+        // A different value from the saved cache's throws it away.
+        buster: `v3:${saved.at}`,
         dehydrateOptions: {
           shouldDehydrateQuery: query =>
             query.state.status === "success" && query.meta?.persist === true,

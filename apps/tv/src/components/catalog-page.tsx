@@ -1,5 +1,7 @@
 import {describeError} from "../utils/http";
 import {useEffect, useMemo, useRef, useState} from "react";
+import {useApp} from "../context/app-provider";
+import {syncList} from "../utils/lists-client";
 import {useRouter, useRouterState} from "@tanstack/react-router";
 import {useCategories, useCategoryItems, usePaged} from "../hooks/use-catalog";
 import {useSearchItems} from "../hooks/use-search";
@@ -45,6 +47,11 @@ export const cardFocusKey = (kind: Kind, item: Item) =>
 export default function CatalogPage({kind}: {kind: Kind}) {
   const onSelect = usePlayItem();
   const categoriesQuery = useCategories(kind);
+  // The section's whole list, for searching it and for opening its other categories at once.
+  const {creds} = useApp();
+  useEffect(() => {
+    if (creds) syncList(creds, kind).catch(() => undefined);
+  }, [creds, kind]);
   const saved = useRef(recallView(kind)).current;
   const [pickedCat, setPickedCat] = useState<string | null>(
     saved?.category ?? null,
@@ -335,7 +342,9 @@ export default function CatalogPage({kind}: {kind: Kind}) {
           aria-hidden
           className={kind === "live" ? "h-[8.75rem]" : "h-[6.75rem]"}
         />
-        <div className="fixed left-[25rem] right-0 top-0 z-30 bg-[#050607] pb-3 pr-12 pt-8">
+        {/* It starts a little left of the grid: a focused card in the first column grows past the column's edge,
+          and would otherwise show there as it scrolls underneath. */}
+        <div className="fixed left-[24.25rem] right-0 top-0 z-30 bg-[#050607] pb-3 pl-3 pr-12 pt-8">
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <h1 className="truncate text-3xl font-bold">{heading}</h1>
@@ -390,7 +399,7 @@ export default function CatalogPage({kind}: {kind: Kind}) {
                     ratio={kind === "live" ? SQUARE : POSTER}
                     className="overflow-hidden rounded-lg bg-[#111418]"
                   />
-                  <div className="mt-3 px-1">
+                  <div className="mt-4 px-1">
                     <div className="flex h-7 items-center">
                       <div className="h-4 w-3/4 rounded bg-white/10" />
                     </div>
@@ -474,6 +483,16 @@ export function Message({
   children: string;
   action?: {label: string; onClick: () => void};
 }) {
+  // With something to press, it takes the focus as it appears (also after a retry that failed again): an
+  // error screen must never open with nothing for the remote to act on. Not out of the menu, or a field
+  // being typed in.
+  const actionable = !!action;
+  useEffect(() => {
+    const el = document.activeElement;
+    if (!actionable || el?.closest("[data-nav]")) return;
+    if (el instanceof HTMLInputElement && !el.readOnly) return;
+    sendFocus(RETRY_KEY);
+  }, [actionable]);
   return (
     <div className="flex h-64 flex-col items-center justify-center gap-5 text-center text-lg text-gray-500">
       {children}

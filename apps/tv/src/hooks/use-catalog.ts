@@ -1,7 +1,7 @@
 import {useCallback, useState} from "react";
-import {useQuery, useQueryClient} from "@tanstack/react-query";
-import {getCategories, getItems, type Kind} from "../utils/xtream";
-import {savedCategory, syncListLater} from "../utils/lists-client";
+import {useQuery} from "@tanstack/react-query";
+import {getCategories, type Kind} from "../utils/xtream";
+import {categoryItems} from "../utils/lists-client";
 import {useApp} from "../context/app-provider";
 
 // Category lists are small and cheap to persist. Item lists can be tens of
@@ -24,21 +24,7 @@ export function useCategoryItems(
   const {creds} = useApp();
   return useQuery({
     queryKey: ["items", kind, categoryId],
-    queryFn: async ({signal}) => {
-      // The full list is saved on the device once downloaded: a category is then just a slice of it.
-      const saved =
-        categoryId != null
-          ? await savedCategory(creds!, kind, categoryId).catch(() => null)
-          : null;
-      if (saved) {
-        syncListLater(creds!, kind);
-        return saved;
-      }
-      // Not saved yet: fetch just this category (small and quick) and fill the full list in the background.
-      const items = await getItems(creds!, kind, categoryId ?? null, {signal});
-      syncListLater(creds!, kind);
-      return items;
-    },
+    queryFn: () => categoryItems(creds!, kind, categoryId!),
     enabled: !!creds && categoryId != null,
     // Skip the deep comparison of thousands of entries on every refetch; it costs more than it saves on a TV.
     structuralSharing: false,
@@ -75,42 +61,27 @@ export function usePaged<T>(
   };
 }
 
-// The first few titles of a category, for a Home row. A saved list hands over just those entries instead of
-// the whole category (thousands of entries copied to the page for a row that shows twenty). Kept under its
-// own key so the truncated list never lands where the catalog page reads the whole category; when there is
-// no saved list yet it shares the full request with the banner (see newestOf in use-hero).
+// The first few titles of a category, for a Home row: small enough to be saved with the query cache, so a
+// row is on screen at once on the next launch.
 export function useCategoryHead(
   kind: Kind,
-  categoryId: string | null | undefined,
+  categoryId: string,
   limit: number,
+  enabled: boolean,
 ) {
   const {creds} = useApp();
-  const queryClient = useQueryClient();
   return useQuery({
-    queryKey: ["items", kind, categoryId, "head", limit],
-    queryFn: async () => {
-      const saved =
-        categoryId != null
-          ? await savedCategory(creds!, kind, categoryId, limit).catch(
-              () => null,
-            )
-          : null;
-      if (saved) {
-        syncListLater(creds!, kind);
-        return saved;
-      }
-      const items = await queryClient.fetchQuery({
-        queryKey: ["items", kind, categoryId],
-        queryFn: ({signal}) =>
-          getItems(creds!, kind, categoryId ?? null, {signal}),
-        staleTime: 5 * 60_000,
-        structuralSharing: false,
-      });
-      syncListLater(creds!, kind);
-      return items.slice(0, limit);
-    },
-    enabled: !!creds && categoryId != null,
-    structuralSharing: false,
-    gcTime: 1000 * 60 * 45,
+    queryKey: [
+      "items",
+      kind,
+      categoryId,
+      "head",
+      limit,
+      creds?.base,
+      creds?.username,
+    ],
+    queryFn: () => categoryItems(creds!, kind, categoryId, limit),
+    enabled: !!creds && enabled,
+    meta: {persist: true},
   });
 }

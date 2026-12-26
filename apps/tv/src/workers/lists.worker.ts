@@ -1,7 +1,9 @@
-// Owns each section's full title list (tens of thousands of entries, ~13 MB of
-// JSON). Downloading, parsing, saving to IndexedDB and filtering all happen here,
-// off the main thread; the page only ever receives the slice it asks for
-// (one category, or the matches of a search).
+// Owns the title lists: each section's full one (tens of thousands of entries, ~13 MB of
+// JSON) and, until that is saved, single categories asked of the provider (up to a few MB).
+// Downloading, parsing, saving and filtering all happen here, off the main thread; the page
+// only ever receives the slice it asks for (a category or its first titles, the newest, or
+// the matches of a search).
+import {getJson, HttpError, RedirectError, TimeoutError} from "../utils/http";
 import {sorters, type SortId} from "../utils/sort";
 import {pickNewest, slimShow} from "../utils/newest";
 import type {Item, Kind} from "../utils/xtream";
@@ -21,9 +23,10 @@ const slim = (key: string, items: Item[]): Item[] =>
 type Request = {
   id: number;
   op: "category" | "sync" | "search" | "newest" | "clear";
-  key: string; // account + section
+  key: string; // account + section; empty with "clear": everything
   url?: string;
   categoryId?: string;
+  categoryUrls?: string[]; // newest: where to ask for each of categoryIds
   maxAge?: number;
   force?: boolean;
   term?: string;
@@ -60,7 +63,10 @@ const memory = new Map<string, Entry>();
 let dropTimer: ReturnType<typeof setTimeout> | undefined;
 const touch = () => {
   clearTimeout(dropTimer);
-  dropTimer = setTimeout(() => memory.clear(), KEEP_MS);
+  dropTimer = setTimeout(() => {
+    memory.clear();
+    categories.clear();
+  }, KEEP_MS);
 };
 
 // When a saved list was fetched, kept under its own small key: asking "is it fresh?" must not read the whole
@@ -119,6 +125,24 @@ async function download(url: string) {
   }
 }
 
+// Categories asked of the provider because no full list is saved. Kept a while, so a Home row, the banner and
+// the grid share one request.
+const categories = new Map<string, Promise<Item[]>>();
+
+function fetchCategory(key: string, categoryId: string, url: string) {
+  const id = `${key}|${categoryId}`;
+  let job = categories.get(id);
+  if (!job) {
+    // Some panels answer `false`, `null` or an object instead of [] for empty lists.
+    job = getJson<unknown>(url).then(data =>
+      slim(key, Array.isArray(data) ? (data as Item[]) : []),
+    );
+    categories.set(id, job);
+    job.catch(() => categories.delete(id)); // asked again next time
+  }
+  return job;
+}
+
 const inflight = new Map<string, Promise<Entry>>();
 // Background refreshes go one after another: parsing and saving two lists at once (13 MB and 22 MB) takes
 // most of the TV's CPU and memory at the same moment, and the page lags for as long as it lasts.
@@ -165,6 +189,30 @@ async function sync(
 const reply = (message: unknown) =>
   (self as unknown as Worker).postMessage(message);
 
+// Lists being thrown away: whatever is asked meanwhile waits, so none of them is read on its way out.
+let clearing: Promise<unknown> = Promise.resolve();
+
+async function clear(key: string) {
+  for (const id of categories.keys())
+    if (!key || id.startsWith(`${key}|`)) categories.delete(id);
+  if (!key) {
+    memory.clear();
+    await store("readwrite", s => s.clear());
+    return;
+  }
+  memory.delete(key);
+  await store("readwrite", s => s.delete(key));
+  await store("readwrite", s => s.delete(metaKey(key)));
+}
+
+// How an error crosses to the page (see toError in utils/lists-client).
+function messageOf(error: unknown) {
+  if (error instanceof RedirectError) return "redirect";
+  if (error instanceof TimeoutError) return "timeout";
+  if (error instanceof HttpError) return `http:${error.status}`;
+  return error instanceof Error ? error.message : "network";
+}
+
 self.onmessage = async (event: MessageEvent<Request>) => {
   const {
     id,
@@ -172,6 +220,7 @@ self.onmessage = async (event: MessageEvent<Request>) => {
     key,
     url,
     categoryId,
+    categoryUrls,
     maxAge,
     force,
     term,
@@ -183,28 +232,41 @@ self.onmessage = async (event: MessageEvent<Request>) => {
   try {
     touch();
     if (op === "clear") {
-      memory.clear();
-      await store("readwrite", s => s.clear()).catch(() => undefined);
+      clearing = clearing.then(() => clear(key)).catch(() => undefined);
+      await clearing;
       reply({id});
-    } else if (op === "sync") {
+      return;
+    }
+    await clearing;
+    if (op === "sync") {
       reply({id, ...(await sync(key, url!, maxAge ?? 0, !!force, true))});
     } else if (op === "newest") {
-      const entry = await have(key);
-      const picked = entry
-        ? pickNewest(entry.items, kindOf(key) as Kind, count ?? 8, categoryIds)
-        : null;
-      reply({id, items: picked});
-    } else if (op === "category") {
-      // Only what is already on hand: no download, so the page can fall back to the small per-category request.
-      const entry = await have(key);
-      let items: Item[] | null = null;
-      if (entry) {
+      let items = (await have(key))?.items;
+      if (!items) {
         items = [];
+        // One at a time: this provider allows a single connection.
+        for (let i = 0; i < categoryIds!.length; i++)
+          items.push(
+            ...(await fetchCategory(key, categoryIds![i], categoryUrls![i])),
+          );
+      }
+      reply({
+        id,
+        items: pickNewest(items, kindOf(key) as Kind, count ?? 8, categoryIds),
+      });
+    } else if (op === "category") {
+      // From the full list if it is saved, without downloading it; otherwise just this category.
+      const entry = await have(key);
+      let items: Item[] = [];
+      if (entry) {
         for (const item of entry.items) {
           if (String(item.category_id) !== categoryId) continue;
           items.push(item);
           if (limit && items.length >= limit) break;
         }
+      } else {
+        items = await fetchCategory(key, categoryId!, url!);
+        if (limit) items = items.slice(0, limit);
       }
       reply({id, items});
     } else {
@@ -218,6 +280,6 @@ self.onmessage = async (event: MessageEvent<Request>) => {
       reply({id, items: matches.slice(0, MAX_RESULTS), total: matches.length});
     }
   } catch (error) {
-    reply({id, error: error instanceof Error ? error.message : "network"});
+    reply({id, error: messageOf(error)});
   }
 };

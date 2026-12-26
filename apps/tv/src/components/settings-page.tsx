@@ -4,15 +4,15 @@ import {useRouter} from "@tanstack/react-router";
 import {useApp} from "../context/app-provider";
 import {getAccountInfo, type AccountInfo, type Kind} from "../utils/xtream";
 import {useCategories} from "../hooks/use-catalog";
-import {syncList} from "../utils/lists-client";
+import {clearLists} from "../utils/lists-client";
 import {queryClient} from "../react-query/client";
-import {expireRows} from "../utils/row-cache";
 import {
   REFRESH_OPTIONS,
   SPEEDS,
   refreshLabel,
   updateSettings,
   useSettings,
+  restartInterval,
 } from "../utils/settings";
 import {SORTS} from "../utils/sort";
 import {nextOf} from "../utils/cycle";
@@ -128,27 +128,21 @@ export default function SettingsPage() {
     {kind: "series", label: "TV Shows", query: series},
     {kind: "live", label: "Live TV", query: live},
   ] as const;
-  // Titles come from one big saved list per section, which refreshes separately from the category names.
-  const [syncing, setSyncing] = useState<Kind[]>([]);
-  const refreshing =
-    syncing.length > 0 || sections.some(s => s.query.isFetching);
+  const refreshing = sections.some(s => s.query.isFetching);
   const nextRefresh = () =>
     updateSettings({
       refreshMinutes: nextOf(REFRESH_OPTIONS, settings.refreshMinutes),
     });
-  const refresh = (kind?: Kind) => {
+  // Throws away what is saved: each screen asks again the next time it is opened.
+  const refresh = async (kind?: Kind) => {
     const kinds: Kind[] = kind ? [kind] : ["movie", "series", "live"];
-    expireRows(kind);
-    queryClient.invalidateQueries({
-      queryKey: kind ? ["categories", kind] : ["categories"],
-    });
-    setSyncing(s => [...s, ...kinds]);
-    // Fetches the full list again, then lets every open list pick up the new titles.
-    kinds.forEach(k => {
-      syncList(creds!, k, true)
-        .catch(() => undefined)
-        .finally(() => setSyncing(s => s.filter(x => x !== k)));
-    });
+    if (!kind) restartInterval();
+    await Promise.all(kinds.map(k => clearLists(creds!, k)));
+    for (const k of kinds) {
+      queryClient.resetQueries({queryKey: ["items", k]});
+      queryClient.resetQueries({queryKey: ["categories", k]});
+    }
+    queryClient.resetQueries({queryKey: ["hero"]});
   };
   const when = (at: number) =>
     !at
@@ -299,11 +293,7 @@ export default function SettingsPage() {
             key={kind}
             label={`Refresh ${label}`}
             hint={`Last refreshed: ${when(query.dataUpdatedAt)}`}
-            value={
-              query.isFetching || syncing.includes(kind)
-                ? "Refreshing…"
-                : "Refresh"
-            }
+            value={query.isFetching ? "Refreshing…" : "Refresh"}
             onPress={() => refresh(kind)}
           />
         ))}

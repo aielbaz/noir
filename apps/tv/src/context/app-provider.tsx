@@ -1,5 +1,4 @@
 import {clearLists} from "../utils/lists-client";
-import {clearRows} from "../utils/row-cache";
 import {
   createContext,
   useContext,
@@ -73,7 +72,6 @@ export function AppProvider({children}: {children: ReactNode}) {
     forgetViews();
     clearFavorites();
     clearRecentChannels();
-    clearRows();
     clearLists();
     queryClient.clear();
     router.navigate({to: "/login", replace: true});

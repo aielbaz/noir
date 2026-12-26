@@ -1,10 +1,7 @@
 import ListsWorker from "../workers/lists.worker?worker&inline";
 import {HttpError, RedirectError, TimeoutError} from "./http";
 import {itemsUrl, type Creds, type Item, type Kind} from "./xtream";
-import {getSettings} from "./settings";
 import type {SortId} from "./sort";
-import {queryClient} from "../react-query/client";
-import {msSinceKeyPress} from "./remote-activity";
 
 // Page-side handle to the lists worker (see workers/lists.worker.ts).
 let worker: Worker | undefined;
@@ -43,34 +40,37 @@ function call<T>(message: Record<string, unknown>): Promise<T> {
 const keyOf = (creds: Creds, kind: Kind) =>
   `${creds.base}|${creds.username}|${kind}`;
 
-// The saved full list's slice for one category (or its first `limit` entries); null when no list is saved yet.
-export async function savedCategory(
+// A category's titles (or the first `limit` of them): from the saved full list, or without one from the
+// provider. Either way the work is the worker's.
+export async function categoryItems(
   creds: Creds,
   kind: Kind,
   categoryId: string,
   limit?: number,
 ) {
-  const r = await call<{items: Item[] | null}>({
+  const r = await call<{items: Item[]}>({
     op: "category",
     key: keyOf(creds, kind),
+    url: itemsUrl(creds, kind, categoryId),
     categoryId,
     limit,
   });
   return r.items;
 }
 
-// The newest titles of a section from the saved list; null when no list is saved yet.
-export async function savedNewest(
+// The newest titles of the given categories, from the same places.
+export async function newestItems(
   creds: Creds,
   kind: Kind,
   count: number,
-  categoryIds?: string[],
+  categoryIds: string[],
 ) {
-  const r = await call<{items: Item[] | null}>({
+  const r = await call<{items: Item[]}>({
     op: "newest",
     key: keyOf(creds, kind),
     count,
     categoryIds,
+    categoryUrls: categoryIds.map(id => itemsUrl(creds, kind, id)),
   });
   return r.items;
 }
@@ -90,62 +90,19 @@ export async function searchSaved(
   });
 }
 
-// Refreshes the saved full list when it is older than the refresh interval (or on demand),
-// then lets every open list know. Fire and forget: errors just leave the old copy in place.
-const lastCheck = new Map<string, number>();
-export async function syncList(creds: Creds, kind: Kind, force = false) {
-  const minutes = getSettings().refreshMinutes;
-  const maxAge = minutes === 0 ? Infinity : minutes * 60_000;
-  const key = keyOf(creds, kind);
-  if (!force && Date.now() - (lastCheck.get(key) ?? 0) < 5 * 60_000) return;
-  lastCheck.set(key, Date.now());
-  const r = await call<{refreshed: boolean}>({
+// Downloads a section's full list if none is saved (saved ones are thrown away once out of date). Done when
+// the section is entered, since Home doesn't need it, so that searching there doesn't have to wait.
+export async function syncList(creds: Creds, kind: Kind) {
+  await call({
     op: "sync",
-    key,
+    key: keyOf(creds, kind),
     url: itemsUrl(creds, kind, null),
-    maxAge,
-    force,
+    maxAge: Infinity,
   });
-  if (r.refreshed) {
-    // Mark what is loaded as out of date, but don't reload it: refetching every open row and grid at
-    // once swaps the content under the user's remote while the TV is also parsing the new list.
-    // Each screen picks up the fresh copy the next time it is opened (refetchOnMount).
-    queryClient.invalidateQueries({
-      queryKey: ["items", kind],
-      refetchType: "none",
-    });
-    // A banner that has not been built yet is waiting for this list; one already showing can wait.
-    queryClient.invalidateQueries({
-      queryKey: ["hero"],
-      predicate: q => q.state.data === undefined,
-    });
-    queryClient.invalidateQueries({
-      queryKey: ["hero"],
-      predicate: q => q.state.data !== undefined,
-      refetchType: "none",
-    });
-  }
 }
 
-// A refresh takes most of the TV's CPU and free memory for several seconds, and whatever the remote does
-// meanwhile stalls: it starts once the remote has been quiet for this long, or after MAX_WAIT_MS regardless.
-const QUIET_MS = 3000;
-const MAX_WAIT_MS = 60_000;
-
-export function syncListLater(creds: Creds, kind: Kind) {
-  // Let what is on screen load first; this is a big background download.
-  const startedAt = Date.now();
-  const attempt = () => {
-    if (msSinceKeyPress() < QUIET_MS && Date.now() - startedAt < MAX_WAIT_MS) {
-      window.setTimeout(attempt, 1000);
-      return;
-    }
-    syncList(creds, kind).catch(() => lastCheck.delete(keyOf(creds, kind)));
-  };
-  window.setTimeout(attempt, 4000);
-}
-
-export async function clearLists() {
-  lastCheck.clear();
-  await call({op: "clear", key: ""}).catch(() => undefined);
+// Throws saved lists away: one section's, or all of them.
+export async function clearLists(creds?: Creds, kind?: Kind) {
+  const key = creds && kind ? keyOf(creds, kind) : "";
+  await call({op: "clear", key}).catch(() => undefined);
 }
