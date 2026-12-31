@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.1.0](https://github.com/aielbaz/noir/compare/v1.0.3...v1.1.0) (2026-12-31)
+
+
+### Features
+
+* Lists refresh only after your chosen interval or when you refresh by hand. When a refresh is due, opening the app shows the new lists, never the old ones first
+* A Home banner you can step through, with a My list button
+* A new focus ring on cards, in place of the zoom
+* The player confirms the audio, subtitle or speed you picked
+* Short confirmations for My list and Continue watching changes
+* Small responses to the remote: buttons dip on OK, lists nudge at their ends, long titles slide
+
+
+### Bug Fixes
+
+* The remote keeps working when nothing is focused
+* Retry is focused on the Movies and Live error screens
+* Cards no longer show behind or get cut off by the list header
+* Home rows stop in the same place going up and going down
+
+
+### Performance Improvements
+
+* Lists are downloaded, sorted and searched in the background
+* Pictures are requested at the size they are shown
+* Holding an arrow key in a grid hides posters and skips the slide until you let go
+
 ## [1.0.3](https://github.com/aielbaz/noir/compare/v1.0.2...v1.0.3) (2026-12-06)
 
 
