@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.1.0](https://github.com/aielbaz/noir/compare/v1.0.3...v1.1.0) (2026-12-31)
+
+
+### Features
+
+* **player:** flash play and pause, ease the controls, and name what you switched ([1ac99bb](https://github.com/aielbaz/noir/commit/1ac99bb95983b765c87eb2add7836db5c5dcdbc1))
+* **tv:** fresh lists on opening, processed off the main thread ([2ebe4c6](https://github.com/aielbaz/noir/commit/2ebe4c6d3c86c36089908c6e0b5cd20cc18f6ac4))
+
+
+### Bug Fixes
+
+* **tv:** keep the remote working when nothing is focused ([1467c8c](https://github.com/aielbaz/noir/commit/1467c8cd5f3dab2882f418fd67193a9d51e9238b))
+* **tv:** steadier scrolling and a plainer focus ring ([39d8df3](https://github.com/aielbaz/noir/commit/39d8df376d838ac4b2d4efe6da6371a7d88e284f))
+
+
+### Performance Improvements
+
+* **tv:** smoother images and scrolling, with small touches on every press ([3864cd4](https://github.com/aielbaz/noir/commit/3864cd40cc39406c056aa5f321be3141010d8a6d))
+
 ## [1.0.3](https://github.com/aielbaz/noir/compare/v1.0.2...v1.0.3) (2026-12-06)
 
 
