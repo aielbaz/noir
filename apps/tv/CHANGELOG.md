@@ -5,19 +5,27 @@
 
 ### Features
 
-* **player:** flash play and pause, ease the controls, and name what you switched ([1ac99bb](https://github.com/aielbaz/noir/commit/1ac99bb95983b765c87eb2add7836db5c5dcdbc1))
-* **tv:** fresh lists on opening, processed off the main thread ([2ebe4c6](https://github.com/aielbaz/noir/commit/2ebe4c6d3c86c36089908c6e0b5cd20cc18f6ac4))
+* Lists refresh only after your chosen interval or when you refresh by hand. When a refresh is due, opening the app shows the new lists, never the old ones first
+* A Home banner you can step through, with a My list button
+* A new focus ring on cards, in place of the zoom
+* The player confirms the audio, subtitle or speed you picked
+* Short confirmations for My list and Continue watching changes
+* Small responses to the remote: buttons dip on OK, lists nudge at their ends, long titles slide
 
 
 ### Bug Fixes
 
-* **tv:** keep the remote working when nothing is focused ([1467c8c](https://github.com/aielbaz/noir/commit/1467c8cd5f3dab2882f418fd67193a9d51e9238b))
-* **tv:** steadier scrolling and a plainer focus ring ([39d8df3](https://github.com/aielbaz/noir/commit/39d8df376d838ac4b2d4efe6da6371a7d88e284f))
+* The remote keeps working when nothing is focused
+* Retry is focused on the Movies and Live error screens
+* Cards no longer show behind or get cut off by the list header
+* Home rows stop in the same place going up and going down
 
 
 ### Performance Improvements
 
-* **tv:** smoother images and scrolling, with small touches on every press ([3864cd4](https://github.com/aielbaz/noir/commit/3864cd40cc39406c056aa5f321be3141010d8a6d))
+* Lists are downloaded, sorted and searched in the background
+* Pictures are requested at the size they are shown
+* Holding an arrow key in a grid hides posters and skips the slide until you let go
 
 ## [1.0.3](https://github.com/aielbaz/noir/compare/v1.0.2...v1.0.3) (2026-12-06)
 
