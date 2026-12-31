@@ -28,20 +28,21 @@ export default function ContinueRow() {
 
   return (
     <FocusScope focusWhen={false}>
-      <div data-anchored>
+      <div data-row>
         <h2 className="mb-2 flex items-baseline pl-28 text-xl font-semibold text-white">
           Continue watching
           <span className="ml-4 text-sm font-normal text-[#667684]">
             Hold OK to remove
           </span>
         </h2>
-        <div className="no-scrollbar flex gap-4 overflow-x-auto scroll-pl-[7.5rem] scroll-pr-12 pl-[7.5rem] pr-12 py-5">
-          {entries.map(entry => (
-            <ContinueCard key={entry.group} entry={entry} />
-          ))}
-          {entries.length > 4 && (
-            <div aria-hidden className="w-[80vw] flex-none" />
-          )}
+        <div className="no-scrollbar flex overflow-x-auto scroll-pl-[7.5rem] scroll-pr-12 pl-[7.5rem] py-5">
+          <div
+            data-slide="x"
+            className="flex w-max flex-none gap-4 pr-12 will-change-transform">
+            {entries.map(entry => (
+              <ContinueCard key={entry.group} entry={entry} />
+            ))}
+          </div>
         </div>
       </div>
     </FocusScope>
@@ -98,9 +99,7 @@ function ContinueCard({entry}: {entry: WatchEntry}) {
       onBlur={stopMarquee}
       className="group w-80 flex-none scroll-my-0 text-left"
       {...keys}>
-      <Ratio
-        ratio={WIDE}
-        className="rounded-lg bg-[#111418] transition-transform duration-150 ease-out group-focus:scale-[1.04] group-focus:ring-4 group-focus:ring-white">
+      <Ratio ratio={WIDE} className="card-ring rounded-lg bg-[#111418]">
         <Poster src={entry.image} width="w500" title={entry.name} />
         <div className="absolute inset-x-3 bottom-3 h-1.5 overflow-hidden rounded-full bg-white/25">
           <div

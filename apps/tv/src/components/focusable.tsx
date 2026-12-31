@@ -14,6 +14,7 @@ import {
 } from "@noriginmedia/norigin-spatial-navigation";
 import {cn} from "../utils/cn";
 import {press} from "../utils/motion";
+import {glide, offset} from "../utils/glide";
 
 // The library only hands out setFocus through its hook; keep a reference so
 // code outside a component (e.g. a history handler) can move focus by key.
@@ -75,21 +76,9 @@ function scrollerOf(el: HTMLElement, side: "x" | "y") {
 
 const px = (value: string) => parseFloat(value) || 0;
 
-// Glide there, using the browser's own smooth scrolling: it costs far less than moving things from a script.
-// A held key (presses close together) moves at once, or every new press would restart the glide and the
-// screen would fall behind the focus. So does a long way (coming back to a remembered place).
-let quick = false;
-let lastReveal = 0;
-function scrollToward(el: Element, side: "top" | "left", to: number) {
-  const view = side === "top" ? el.clientHeight : el.clientWidth;
-  const from = side === "top" ? el.scrollTop : el.scrollLeft;
-  const far = Math.abs(to - from) > view * 1.5;
-  el.scrollTo({[side]: to, behavior: quick || far ? "auto" : "smooth"});
-}
-
-// Slide the element's row so it is in view. In an anchored row (Home) the focused card always takes the
-// first position and the row moves under it; elsewhere the row moves just enough.
-function revealAcross(el: HTMLElement, anchored: boolean) {
+// Slide the element's row just far enough to bring it into view. (This Chromium's scrollIntoView centres an
+// element that is wholly off screen, which would jump a row by several cards.)
+function revealAcross(el: HTMLElement) {
   const scroller = scrollerOf(el, "x");
   if (!scroller) return;
   const style = getComputedStyle(scroller);
@@ -97,10 +86,22 @@ function revealAcross(el: HTMLElement, anchored: boolean) {
   const card = el.getBoundingClientRect();
   const left = box.left + px(style.scrollPaddingLeft);
   const right = box.right - px(style.scrollPaddingRight);
-  let by = 0;
-  if (anchored || card.left < left) by = card.left - left;
-  else if (card.right > right) by = card.right - right;
-  if (by) scrollToward(scroller, "left", scroller.scrollLeft + by);
+  // Where the card really is, whatever a slide is still showing.
+  const moving = offset(el, "scrollLeft");
+  const by =
+    card.left - moving < left
+      ? card.left - moving - left
+      : Math.max(0, card.right - moving - right);
+  if (by) glide(scroller, "scrollLeft", scroller.scrollLeft + by, el);
+}
+
+const HEADER_GAP = 24; // room for a focused card's ring below the header
+
+// How much of the top of the screen a page's fixed header (`data-header`) takes from its grid.
+function headerOver(el: HTMLElement) {
+  const header =
+    el.closest("[data-grid]") && document.querySelector("main [data-header]");
+  return header ? header.getBoundingClientRect().bottom + HEADER_GAP : 0;
 }
 
 // And the page (or the panel it is in) up or down, keeping the element's `scroll-margin` around it.
@@ -117,47 +118,34 @@ function revealDown(el: HTMLElement) {
   const bottom =
     (box?.bottom ?? window.innerHeight) -
     px(padding?.scrollPaddingBottom ?? "");
-  const above = rect.top - px(style.scrollMarginTop) - top;
-  const below = rect.bottom + px(style.scrollMarginBottom) - bottom;
+  const moving = offset(el, "scrollTop");
+  const clear = Math.max(px(style.scrollMarginTop), headerOver(el));
+  const above = rect.top - moving - clear - top;
+  const below = rect.bottom - moving + px(style.scrollMarginBottom) - bottom;
   const by = above < 0 ? above : below > 0 ? Math.min(below, above) : 0;
-  if (by) scrollToward(scroller, "top", scroller.scrollTop + by);
+  if (by) glide(scroller, "scrollTop", scroller.scrollTop + by, el);
 }
-
-const ROW_TOP = 0.06; // of the screen's height
 
 // Focus that comes from the pointer hovering a control: the control is already under the cursor,
 // so nothing may scroll (and wheel-scrolling under a still pointer must not drag focus around).
 let pointerFocusing = false;
 
-// Keep the focused element on screen.
+// Keep the focused element on screen. Focus moves across the screen; the screen moves only when focus would
+// leave it, and it slides there.
 const reveal = (e: {currentTarget: HTMLElement}) => {
   if (pointerFocusing) return;
   const el = e.currentTarget;
-  const now = Date.now();
-  quick = now - lastReveal < 180;
-  lastReveal = now;
-  // `data-anchored`: a Home row. The focused one is brought up to the top of the screen, past the banner.
-  const row = el.closest<HTMLElement>("[data-anchored]");
-  revealAcross(el, !!row);
-  const page = document.scrollingElement!;
-  if (row)
-    scrollToward(
-      page,
-      "top",
-      page.scrollTop +
-        row.getBoundingClientRect().top -
-        window.innerHeight * ROW_TOP,
-    );
-  else if (isFirstControl(el)) scrollToward(page, "top", 0);
-  // In a grid the focused card's row is kept mid-screen, whichever way you got there.
-  else if (el.closest("[data-grid]")) {
-    const card = el.getBoundingClientRect();
-    scrollToward(
-      page,
-      "top",
-      page.scrollTop + card.top + card.height / 2 - window.innerHeight / 2,
-    );
-  } else revealDown(el);
+  revealAcross(el);
+  // `data-row`: a Home row always rests with its foot at the foot of the screen (or the page at its top),
+  // whichever way you came, so every press moves the page by one row.
+  const row = el.closest<HTMLElement>("[data-row]");
+  if (row) {
+    const page = document.scrollingElement!;
+    const foot = row.getBoundingClientRect().bottom - offset(row, "scrollTop");
+    glide(page, "scrollTop", page.scrollTop + foot - window.innerHeight, row);
+  } else if (isFirstControl(el))
+    glide(document.scrollingElement!, "scrollTop", 0, el);
+  else revealDown(el);
 };
 
 // `plain` skips the default focus ring so a component can draw its own

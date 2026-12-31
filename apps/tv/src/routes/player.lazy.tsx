@@ -29,7 +29,6 @@ import LiveGuide from "../components/player/live-guide";
 import SeekOverlay from "../components/player/seek-overlay";
 import {SpeedMenu, TrackMenu} from "../components/player/menus";
 import Spinner from "../components/player/spinner";
-import PlayFlash from "../components/player/play-flash";
 import {onProviderChange, sourceFor} from "../components/player/stream";
 import TitleRow from "../components/player/title-row";
 import UpNextCard from "../components/player/up-next-card";
@@ -258,8 +257,6 @@ function PlayerView({search}: {search: PlayerSearch}) {
             )}
           </div>
         </div>
-
-        {!health.error && <PlayFlash paused={paused} />}
 
         <SeekOverlay
           scrub={seek.scrub}

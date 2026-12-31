@@ -83,62 +83,64 @@ export default function HomePage() {
   // behind the pill; rows and hero text add the gutter back as padding.
   return (
     // Focus waits for the banner's button to exist (or for there to be no banner).
-    <FocusScope
-      focusWhen={heroItems.length > 0 || (!loading && noHero)}
-      className="-ml-28 min-h-screen overflow-x-hidden pb-[40vh]">
-      {heroItems.length > 0 ? (
-        <Hero
-          key={heroId(heroItems[0])}
-          items={heroItems}
-          onSelect={onSelect}
-        />
-      ) : (
-        !noHero && <HeroSkeleton />
-      )}
-
+    <FocusScope focusWhen={heroItems.length > 0 || (!loading && noHero)}>
+      {/* What slides up and down (utils/glide.ts). On its own element: FocusScope passes no attributes on. */}
       <div
-        className="space-y-2"
-        style={{paddingTop: heroItems.length || !noHero ? 16 : 40}}>
-        {!empty && (
-          <>
-            <ContinueRow />
-            <ContentRow
-              title="My list"
-              entries={favoriteEntries}
-              onSelect={onSelect}
-              anchored
-            />
-          </>
+        data-slide="y"
+        className="-ml-28 min-h-screen overflow-x-hidden pb-[40vh] will-change-transform">
+        {heroItems.length > 0 ? (
+          <Hero
+            key={heroId(heroItems[0])}
+            items={heroItems}
+            onSelect={onSelect}
+          />
+        ) : (
+          !noHero && <HeroSkeleton />
         )}
-        {loading && <RowSkeletons />}
-        {empty && (
-          <div className="flex flex-col items-center gap-6 py-24 pl-28 text-center">
-            <p className="max-w-xl text-lg text-gray-400">
-              {failure
-                ? describeError(failure)
-                : "No content available. Check your credentials."}
-            </p>
-            <ActionButton
-              focusKey="home-retry"
-              variant="primary"
-              onClick={retry}>
-              Retry
-            </ActionButton>
-          </div>
-        )}
-        {SHELVES.map(({kind, label}) =>
-          categoriesByKind[kind]
-            ?.filter(cat => homeLists?.includes(`${kind}:${cat.category_id}`))
-            .map(cat => (
-              <Shelf
-                key={`${kind}:${cat.category_id}`}
-                kind={kind}
-                label={label}
-                category={cat}
+
+        <div
+          className="space-y-2"
+          style={{paddingTop: heroItems.length || !noHero ? 16 : 40}}>
+          {!empty && (
+            <>
+              <ContinueRow />
+              <ContentRow
+                title="My list"
+                entries={favoriteEntries}
                 onSelect={onSelect}
               />
-            )),
-        )}
+            </>
+          )}
+          {loading && <RowSkeletons />}
+          {empty && (
+            <div className="flex flex-col items-center gap-6 py-24 pl-28 text-center">
+              <p className="max-w-xl text-lg text-gray-400">
+                {failure
+                  ? describeError(failure)
+                  : "No content available. Check your credentials."}
+              </p>
+              <ActionButton
+                focusKey="home-retry"
+                variant="primary"
+                onClick={retry}>
+                Retry
+              </ActionButton>
+            </div>
+          )}
+          {SHELVES.map(({kind, label}) =>
+            categoriesByKind[kind]
+              ?.filter(cat => homeLists?.includes(`${kind}:${cat.category_id}`))
+              .map(cat => (
+                <Shelf
+                  key={`${kind}:${cat.category_id}`}
+                  kind={kind}
+                  label={label}
+                  category={cat}
+                  onSelect={onSelect}
+                />
+              )),
+          )}
+        </div>
       </div>
     </FocusScope>
   );
@@ -199,12 +201,12 @@ function Shelf({
 
   return (
     <div ref={ref} className="arrive">
-      <ContentRow title={title} entries={items} onSelect={onSelect} anchored />
+      <ContentRow title={title} entries={items} onSelect={onSelect} />
     </div>
   );
 }
 
-const HERO_BOX = "h-[64vh] min-h-[420px]";
+const HERO_BOX = "h-[61vh] min-h-[420px]";
 const MAX_SLIDES = 10;
 const SLIDE_MS = 9000; // how long a title stays; the dot's fill in index.css takes the same
 const QUIET_MS = 2500; // the banner waits this long after the last key press before changing
@@ -297,8 +299,8 @@ function Hero({
   };
 
   // Rotate only while the hero is actually on screen (not scrolled past, not in the background).
-  // Only while it is on screen do its backdrops get their own layers: measured on the TV, that
-  // takes the crossfade from ~25 to ~55 frames per second, and off screen it would just hold memory.
+  // Its backdrops have their own layers (measured on the TV: the crossfade goes from ~25 to ~55 frames
+  // per second), and keep them off screen: adding them back on each return froze the TV for over a second.
   const [box, onScreen] = useInView<HTMLDivElement>({threshold: 0.2});
   // The banner holds still while the menu has focus: nobody is watching it then, and the menu's
   // own animation gets the whole frame budget.
@@ -371,7 +373,7 @@ function Hero({
   };
 
   const fade = (i: number) =>
-    `transition-opacity ${quick ? "duration-150" : "duration-1000"} ${onScreen ? "will-change-[opacity]" : ""} ${ready && i === index ? "opacity-100" : i === (index + 1) % slides.length ? "opacity-[0.01]" : "opacity-0"}`;
+    `transition-opacity ${quick ? "duration-150" : "duration-1000"} will-change-[opacity] ${ready && i === index ? "opacity-100" : i === (index + 1) % slides.length ? "opacity-[0.01]" : "opacity-0"}`;
 
   const hero = slides[index];
   const rating = Number(hero.rating);
@@ -475,7 +477,7 @@ function Hero({
         {slides.length > 1 && (
           <>
             {/* Where you are. The pointer can pick one; the remote steps with Left and Right. */}
-            <div className="absolute bottom-[4.5rem] left-1/2 flex -translate-x-1/2">
+            <div className="absolute bottom-[4.5rem] right-12 flex">
               {slides.map((slide, i) => (
                 <button
                   key={heroId(slide)}

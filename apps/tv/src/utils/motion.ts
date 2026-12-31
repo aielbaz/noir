@@ -1,7 +1,7 @@
 // The small movements that answer the remote. Only transforms are animated, which the TV draws cheaply.
 import {KEY, codeOf, isArrow} from "./keys";
 
-// A keyframe added on top of whatever the element already does (the focused one is slightly scaled).
+// A keyframe added on top of whatever the element already does (its own transform, if it has one).
 function nudged(el: HTMLElement, extra: string) {
   const base = getComputedStyle(el).transform;
   return base === "none" ? extra : `${base} ${extra}`;

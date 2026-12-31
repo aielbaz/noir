@@ -1,3 +1,4 @@
+import {cn} from "../utils/cn";
 import {flushSync} from "react-dom";
 import {sendFocus} from "./focusable";
 import {setFastScrolling} from "./poster";
@@ -6,6 +7,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  memo,
   useRef,
   useState,
   type ReactNode,
@@ -33,6 +35,18 @@ type Props = {
 const BUFFER_ROWS = 3; // mounted above and below the screen, so arrow keys always find a neighbour
 const FIRST_BATCH = 40; // enough to measure columns and row height
 const PAD = 8; // the grid's own py-2
+
+// A card already mounted is left alone when the window moves: only the new row is rendered. A new `render`
+// (the page changed) draws them all afresh.
+const Cell = memo(function Cell({
+  index,
+  render,
+}: {
+  index: number;
+  render: (index: number) => ReactNode;
+}) {
+  return render(index);
+});
 
 // Renders a window of rows and loads the next page when the bottom sentinel gets
 // within ~1 screen of the viewport (works with D-pad scrolling too).
@@ -137,11 +151,15 @@ export default function InfiniteGrid({
 
   useEffect(() => {
     let frame = 0;
+    // Two frames on, the press's own movement is on screen and sliding by itself (see utils/glide.ts), so
+    // building the next row then doesn't hold it up.
     const onScroll = () => {
       if (frame) return;
       frame = window.requestAnimationFrame(() => {
-        frame = 0;
-        update();
+        frame = window.requestAnimationFrame(() => {
+          frame = 0;
+          update();
+        });
       });
     };
     const onFocus = (e: FocusEvent) => {
@@ -157,8 +175,12 @@ export default function InfiniteGrid({
       };
     };
     const el = grid.current;
-    // While an arrow key is held the page scrolls too fast to read: new posters aren't
-    // requested until it stops (ones already seen still show).
+    // While an arrow key is held the page scrolls too fast to read: no posters are drawn until it stops
+    // (drawing them is most of the work of a move), and new ones aren't requested either.
+    const setFast = (fast: boolean) => {
+      setFastScrolling(fast);
+      el?.toggleAttribute("data-fast", fast);
+    };
     let lastKey = 0;
     let settle = 0;
     let busy = false; // a move is still being drawn
@@ -177,10 +199,10 @@ export default function InfiniteGrid({
       if (!cell || !cols) return;
       // Only a key held while focus is inside this grid counts: elsewhere nothing is hidden.
       if (held) {
-        setFastScrolling(true);
+        setFast(true);
         window.clearTimeout(settle);
         settle = window.setTimeout(() => {
-          setFastScrolling(false);
+          setFast(false);
           ahead.current = {dir: 0, rows: 0};
         }, 200);
       }
@@ -240,16 +262,17 @@ export default function InfiniteGrid({
       }
       sendFocus(keyOf(target));
       if (vertical && held) {
-        // Mount the rows around the new position before the next paint, so the screen never shows a gap.
+        // Keep extra rows coming in the direction of travel; the ones mounted already cover this move.
         ahead.current = {dir: codeOf(e) === KEY.down ? 1 : -1, rows: 3};
         focusRow.current = {
           key: currentView().key,
           row: Math.floor(target / cols),
         };
-        flushSync(update);
         busy = true;
         window.requestAnimationFrame(() =>
-          window.requestAnimationFrame(settled),
+          window.requestAnimationFrame(() =>
+            window.requestAnimationFrame(settled),
+          ),
         );
         window.setTimeout(settled, 400); // never stay blocked if no frame comes
       }
@@ -264,7 +287,7 @@ export default function InfiniteGrid({
       window.removeEventListener("resize", onScroll);
       window.removeEventListener("keydown", onKey, true);
       window.clearTimeout(settle);
-      setFastScrolling(false);
+      setFast(false);
       el?.removeEventListener("focusin", onFocus);
     };
   }, [update]);
@@ -292,15 +315,17 @@ export default function InfiniteGrid({
     : undefined;
 
   const items: ReactNode[] = [];
-  for (let i = start; i < end; i++) items.push(renderItem(i));
+  for (let i = start; i < end; i++)
+    items.push(<Cell key={i} index={i} render={renderItem} />);
 
   return (
     <>
       <div
         ref={grid}
         data-grid
+        data-slide="y"
         data-start={start}
-        className={className}
+        className={cn("will-change-transform", className)}
         style={style}>
         {items}
       </div>

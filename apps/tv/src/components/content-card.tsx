@@ -55,10 +55,10 @@ export default function ContentCard({
       onBlur={stopMarquee}
       className="group block w-full scroll-my-28 text-left"
       {...keys}>
-      {/* Only the poster reacts to focus: it lifts and gets a clean white ring. */}
+      {/* Only the poster reacts to focus: it gets a ring (.card-ring). */}
       <Ratio
         ratio={wide ? SQUARE : POSTER}
-        className="rounded-lg bg-[#111418] transition-transform duration-150 ease-out group-focus:scale-[1.06] group-focus:ring-4 group-focus:ring-white"
+        className="card-ring rounded-lg bg-[#111418]"
         innerClassName="flex items-center justify-center">
         <Poster
           src={item.stream_icon || item.cover}

@@ -335,9 +335,7 @@ function EpisodeRow({
           isWatched &&
             "opacity-50 transition-opacity duration-200 group-focus:opacity-100",
         )}>
-        <Ratio
-          ratio={WIDE}
-          className="rounded-lg bg-[#111418] transition-transform duration-200 ease-out group-focus:scale-[1.04] group-focus:ring-4 group-focus:ring-white">
+        <Ratio ratio={WIDE} className="card-ring rounded-lg bg-[#111418]">
           <Poster src={image} title={ep.title || `Episode ${number}`} />
           {progress > 0 && (
             <div className="absolute inset-x-0 bottom-0 h-1.5 overflow-hidden rounded-b-lg bg-white/25">

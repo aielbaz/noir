@@ -344,7 +344,9 @@ export default function CatalogPage({kind}: {kind: Kind}) {
         />
         {/* It starts a little left of the grid: a focused card in the first column grows past the column's edge,
           and would otherwise show there as it scrolls underneath. */}
-        <div className="fixed left-[24.25rem] right-0 top-0 z-30 bg-[#050607] pb-3 pl-3 pr-12 pt-8">
+        <div
+          data-header
+          className="fixed left-[24.25rem] right-0 top-0 z-30 bg-[#050607] pb-3 pl-3 pr-12 pt-8">
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <h1 className="truncate text-3xl font-bold">{heading}</h1>
